@@ -1,7 +1,10 @@
 import { canRetry, codeFromHash, deviceName, messageFor, pair, savedKey } from "./pairing.js";
+import { watchGestures } from "./gestures.js";
+import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
 import { followKeyboard, Screen } from "./screen.js";
+import { savedMode, saveMode } from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
 
 const video = document.querySelector("#screen");
@@ -9,19 +12,59 @@ const notice = document.querySelector("#notice");
 const message = document.querySelector("#message");
 const number = document.querySelector("#number");
 const action = document.querySelector("#action");
+const stage = document.querySelector("#stage");
+const hint = document.querySelector("#hint");
+const zoomOut = document.querySelector("#zoom-out");
 const screen = new Screen({
-  stage: document.querySelector("#stage"),
+  stage,
   backdrop: document.querySelector("#backdrop"),
   video,
   onAsk: (region) => connection?.send({ t: "view", ...region }) ?? false,
+  onZoom: (isZoomed) => (zoomOut.hidden = !isZoomed),
 });
-const panel = new Panel({ onTest: (isRunning) => screen.pause(isRunning) });
+const mouse = new Mouse({
+  screen,
+  send: (message) => connection?.send(message),
+  onBlocked: () =>
+    showHint("To click and scroll, allow mouse control on your Mac: click the Thumbdesk icon, then Allow Mouse Control."),
+});
+const endGesture = watchGestures(stage, mouse.gestures);
+const panel = new Panel({
+  onTest(isRunning) {
+    endGesture();
+    mouse.isPaused = isRunning;
+    screen.pause(isRunning);
+  },
+});
+zoomOut.onclick = () => screen.reset();
 let connection;
 let test;
 let key = savedKey.read();
 /** The one-time code from the link, until it is used. */
 let code;
 let pairing;
+
+let hintTimer;
+function showHint(text) {
+  hint.textContent = text;
+  hint.hidden = false;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => (hint.hidden = true), 5000);
+}
+
+const modeButtons = document.querySelectorAll("#modes button");
+function setMode(mode) {
+  endGesture();
+  mouse.mode = mode;
+  for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+}
+for (const button of modeButtons) {
+  button.onclick = () => {
+    setMode(button.dataset.mode);
+    saveMode(button.dataset.mode);
+  };
+}
+setMode(savedMode());
 
 function show(text, { button, onPress, digits } = {}) {
   message.textContent = text;
@@ -35,6 +78,8 @@ function show(text, { button, onPress, digits } = {}) {
 
 function fail(reason) {
   video.srcObject = null;
+  endGesture();
+  mouse.reset();
   panel.use(null);
   if (reason === "wrong-key") {
     // The Mac removed this phone. A code scanned just now can approve it again.
@@ -72,6 +117,7 @@ async function approve() {
 function start() {
   pairing?.abort();
   connection?.close();
+  mouse.reset();
   screen.restart();
   if (!key) return code ? approve() : fail("no-key");
   show("Connecting to your Mac…");
@@ -89,6 +135,7 @@ function start() {
     },
     onMessage(message) {
       screen.handle(message);
+      mouse.handle(message);
       test?.handle(message);
     },
     onEnd: fail,
@@ -110,6 +157,8 @@ addEventListener("hashchange", () => {
   takeCode();
   start();
 });
+// Leaving Safari in the middle of a drag must not leave the button down.
+document.addEventListener("visibilitychange", () => document.hidden && endGesture());
 addEventListener("pagehide", () => connection?.close());
 addEventListener("pageshow", (event) => event.persisted && start());
 takeCode();

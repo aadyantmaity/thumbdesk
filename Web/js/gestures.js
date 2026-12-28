@@ -1,7 +1,20 @@
-const TAP_TIME = 250;
+/**
+ * Turns fingers into gestures. It does not know about modes or the Mac.
+ *
+ * One finger: tap, double-tap, long press, move, or tap and then hold to drag.
+ * Two fingers: scroll or zoom, whichever they do first.
+ *
+ * The rules start from Couchpad. See THIRD_PARTY.md.
+ */
+const SLIP = 10;
+const LONG_PRESS = 500;
 const TAP_GAP = 300;
-const TAP_SLIP = 10;
 const TAP_DISTANCE = 40;
+const HOLD = 300;
+const SCROLL_START = 8;
+const ZOOM_START = 16;
+/** A finger that rested before lifting does not throw the page. */
+const FLING_REST = 60;
 
 /** Middle of the fingers, and how far they are from it. */
 function summarize(fingers) {
@@ -15,59 +28,158 @@ function summarize(fingers) {
   return { middle, spread };
 }
 
-/** Turns fingers into moves: `onMove({ from, to, factor })`, and `onDoubleTap()`. */
-export function watchGestures(target, { onMove, onDoubleTap }) {
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/**
+ * Calls `on` with: `touch()`, `tap({ point, count })`, `longPress({ point })`,
+ * `move({ from, to, time })`, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
+ * `scrollStart({ point })`, `scroll({ x, y })`, `fling({ x, y })` in points per millisecond,
+ * and `zoom({ from, to, factor })`. Returns a function that ends whatever is going on.
+ */
+export function watchGestures(target, on) {
   const fingers = new Map();
-  let tap = null;
+  /** none, tap, move, hold, two, scroll, zoom, or over: wait until all fingers are up. */
+  let mode = "none";
+  let start;
+  let lastTime = 0;
   let lastTap = null;
+  /** How many taps came just before this touch. */
+  let before = 0;
+  let timer;
+  let holder;
+  let travel;
+  let speed;
 
   const place = (event) => {
     const box = target.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   };
 
+  const beginHold = () => {
+    clearTimeout(timer);
+    mode = "hold";
+    lastTap = null;
+    on.holdStart({ point: start });
+  };
+
+  const cancel = () => {
+    clearTimeout(timer);
+    if (mode === "hold") on.holdEnd();
+    fingers.clear();
+    mode = "none";
+    lastTap = null;
+  };
+
   target.addEventListener("pointerdown", (event) => {
     if (event.button > 0) return;
     const point = place(event);
+    // Safari sometimes loses the end of a touch, for example during a system gesture.
+    if (event.isPrimary && fingers.size > 0) cancel();
     fingers.set(event.pointerId, point);
-    tap = fingers.size === 1 ? { time: event.timeStamp, point } : null;
+    if (mode === "hold") return;
+    clearTimeout(timer);
+    if (fingers.size > 1) {
+      if (mode === "tap" || mode === "move") {
+        mode = "two";
+        travel = { x: 0, y: 0, spread: 0 };
+      }
+      lastTap = null;
+      return;
+    }
+    on.touch();
+    mode = "tap";
+    start = point;
+    holder = event.pointerId;
+    lastTime = event.timeStamp;
+    const isNear =
+      lastTap && event.timeStamp - lastTap.time < TAP_GAP && distance(point, lastTap.point) < TAP_DISTANCE;
+    before = isNear ? lastTap.count : 0;
+    // Fingers are not exact. A double-click needs both clicks in one place.
+    if (isNear) start = lastTap.point;
+    timer = setTimeout(
+      () => {
+        if (before > 0) return beginHold();
+        mode = "over";
+        lastTap = null;
+        on.longPress({ point: start });
+      },
+      before > 0 ? HOLD : LONG_PRESS,
+    );
   });
 
   target.addEventListener("pointermove", (event) => {
-    if (!fingers.has(event.pointerId)) return;
+    const old = fingers.get(event.pointerId);
+    if (!old) return;
     const point = place(event);
-    if (tap) {
-      // A finger is never quite still, and a tap must not nudge the picture.
-      if (Math.hypot(point.x - tap.point.x, point.y - tap.point.y) < TAP_SLIP) return;
-      tap = null;
+    if (mode === "tap") {
+      if (distance(point, old) < SLIP) return;
+      if (before > 0) {
+        beginHold();
+      } else {
+        clearTimeout(timer);
+        mode = "move";
+        lastTap = null;
+      }
     }
-    const before = summarize(fingers);
+    const first = summarize(fingers);
     fingers.set(event.pointerId, point);
-    const after = summarize(fingers);
-    const factor = before.spread > 1 && after.spread > 1 ? after.spread / before.spread : 1;
-    onMove({ from: before.middle, to: after.middle, factor });
+    const time = Math.max(1, event.timeStamp - lastTime);
+    if (mode === "move" || (mode === "hold" && event.pointerId === holder)) {
+      lastTime = event.timeStamp;
+      on[mode === "move" ? "move" : "holdMove"]({ from: old, to: point, time });
+      return;
+    }
+    if (mode !== "two" && mode !== "scroll" && mode !== "zoom") return;
+    const next = summarize(fingers);
+    const step = { x: next.middle.x - first.middle.x, y: next.middle.y - first.middle.y };
+    if (mode === "two") {
+      travel.x += step.x;
+      travel.y += step.y;
+      travel.spread += next.spread - first.spread;
+      const moved = Math.hypot(travel.x, travel.y);
+      // Fingers report one after the other, so a scroll looks like a small zoom at first.
+      if (Math.abs(travel.spread) > ZOOM_START && Math.abs(travel.spread) > moved) {
+        mode = "zoom";
+      } else if (moved > SCROLL_START && moved > Math.abs(travel.spread)) {
+        mode = "scroll";
+        speed = { x: 0, y: 0 };
+        lastTime = event.timeStamp;
+        on.scrollStart({ point: next.middle });
+      }
+      return;
+    }
+    if (mode === "zoom") {
+      const factor = first.spread > 1 && next.spread > 1 ? next.spread / first.spread : 1;
+      on.zoom({ from: first.middle, to: next.middle, factor });
+      return;
+    }
+    on.scroll(step);
+    // Smoothed over about 50 ms, because single steps are uneven.
+    const keep = Math.exp(-time / 50);
+    speed.x = speed.x * keep + (step.x / time) * (1 - keep);
+    speed.y = speed.y * keep + (step.y / time) * (1 - keep);
+    lastTime = event.timeStamp;
   });
 
   target.addEventListener("pointerup", (event) => {
     if (!fingers.delete(event.pointerId)) return;
-    const isTap = tap && event.timeStamp - tap.time < TAP_TIME;
-    if (!isTap) {
-      lastTap = null;
-    } else if (
-      lastTap &&
-      tap.time - lastTap.time < TAP_GAP &&
-      Math.hypot(tap.point.x - lastTap.point.x, tap.point.y - lastTap.point.y) < TAP_DISTANCE
-    ) {
-      lastTap = null;
-      onDoubleTap();
-    } else {
-      lastTap = { time: event.timeStamp, point: tap.point };
+    clearTimeout(timer);
+    if (mode === "tap") {
+      const count = Math.min(before + 1, 3);
+      lastTap = { time: event.timeStamp, point: start, count };
+      on.tap({ point: start, count });
+    } else if (mode === "hold") {
+      if (event.pointerId !== holder) return;
+      on.holdEnd();
+    } else if (mode === "scroll" && event.timeStamp - lastTime < FLING_REST) {
+      on.fling(speed);
     }
-    tap = null;
+    mode = fingers.size > 0 ? "over" : "none";
   });
 
   target.addEventListener("pointercancel", (event) => {
-    fingers.delete(event.pointerId);
-    tap = lastTap = null;
+    if (fingers.has(event.pointerId)) cancel();
   });
+
+  return cancel;
 }

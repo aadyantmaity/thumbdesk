@@ -2,7 +2,7 @@
 
 A free Mac menu bar app that lets you see and control your Mac from Safari on an iPhone, with nothing to install on the phone.
 
-**Status:** early development. You can see your Mac's screen on an iPhone on the same Wi-Fi, but not control it yet. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early development. You can see your Mac's screen on an iPhone on the same Wi-Fi and use its mouse. There is no keyboard yet. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Build
 

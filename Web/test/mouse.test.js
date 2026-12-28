@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import { gain, Mouse } from "../js/mouse.js";
+import { reveal, toStage } from "../js/view.js";
+
+/** The display is 400 x 200 points on the phone. */
+function setUp(t) {
+  mock.timers.enable({ apis: ["setInterval"] });
+  t.after(() => mock.timers.reset());
+  const sent = [];
+  const moves = [];
+  let blocked = 0;
+  let waiting = [];
+  let now = 0;
+  const frames = { performance: { now: () => now }, requestAnimationFrame: (action) => waiting.push(action) };
+  const frame = (time = 16) => {
+    now += time;
+    const actions = waiting;
+    waiting = [];
+    for (const action of actions) action(now);
+  };
+  const screen = {
+    sizeOfDisplay: { width: 400, height: 200 },
+    positionAt: ({ x, y }, { isClamped } = {}) =>
+      !isClamped && (x > 400 || y > 200) ? null : { x: Math.min(1, x / 400), y: Math.min(1, y / 200) },
+    move: (change) => moves.push(change),
+    reveal: (position) => moves.push(position),
+  };
+  const mouse = new Mouse({ screen, frames, send: (message) => sent.push(message), onBlocked: () => blocked++ });
+  mouse.handle({ t: "control", allowed: true });
+  return { mouse, on: mouse.gestures, sent, moves, frame, blocked: () => blocked };
+}
+const point = { x: 200, y: 50 };
+
+test("direct: taps and long presses click where the finger is", (t) => {
+  const { on, sent } = setUp(t);
+  on.tap({ point, count: 1 });
+  on.tap({ point, count: 2 });
+  on.longPress({ point });
+  on.tap({ point: { x: 500, y: 50 }, count: 1 });
+  assert.deepEqual(sent, [
+    { t: "click", b: "left", n: 1, x: 0.5, y: 0.25 },
+    { t: "click", b: "left", n: 2, x: 0.5, y: 0.25 },
+    { t: "click", b: "right", n: 1, x: 0.5, y: 0.25 },
+  ]);
+});
+
+test("direct: one finger moves the picture, not the mouse", (t) => {
+  const { on, sent, moves, frame } = setUp(t);
+  on.move({ from: point, to: { x: 210, y: 50 }, time: 16 });
+  frame();
+  assert.deepEqual(moves, [{ from: point, to: { x: 210, y: 50 }, factor: 1 }]);
+  assert.deepEqual(sent, []);
+});
+
+test("trackpad: the finger moves the cursor, and taps click there", (t) => {
+  const { mouse, on, sent, moves, frame } = setUp(t);
+  mouse.mode = "trackpad";
+  on.move({ from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, time: 20 });
+  on.move({ from: { x: 10, y: 0 }, to: { x: 20, y: 0 }, time: 20 });
+  on.tap({ point, count: 1 });
+  frame();
+  assert.equal(sent.length, 2, "movement is sent once, and before the click");
+  assert.equal(sent[0].t, "by");
+  assert.ok(Math.abs(sent[0].x - (20 * gain(0.5)) / 400) < 1e-9);
+  assert.deepEqual(sent[1], { t: "click", b: "left", n: 1 });
+  mouse.handle({ t: "cursor", x: 0.5, y: 0.5 });
+  assert.equal(moves.length, 1, "the view follows the cursor");
+  assert.ok(gain(0.05) < 1 && gain(2) > 3);
+});
+
+test("a drag holds the button, says it is still there, and lets go once", (t) => {
+  const { on, sent, frame, mouse } = setUp(t);
+  on.holdStart({ point });
+  on.holdMove({ from: point, to: { x: 300, y: 50 }, time: 16 });
+  on.holdMove({ from: point, to: { x: 900, y: 50 }, time: 16 });
+  frame();
+  mock.timers.tick(2000);
+  on.holdMove({ from: point, to: { x: 100, y: 50 }, time: 16 });
+  on.holdEnd();
+  mouse.release();
+  mock.timers.tick(5000);
+  assert.deepEqual(sent.map(({ t, x }) => [t, x]), [
+    ["press", 0.5], ["to", 1], ["alive", undefined], ["alive", undefined], ["to", 0.25], ["release", undefined],
+  ]);
+});
+
+test("scrolling goes to what is under the fingers, and slows down after a throw", (t) => {
+  const { on, sent, frame } = setUp(t);
+  on.scrollStart({ point });
+  on.scroll({ x: 0, y: -10 });
+  frame();
+  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: -0.05 }]);
+  on.fling({ x: 0, y: -1 });
+  for (let i = 0; i < 200; i++) frame();
+  const thrown = sent.slice(2);
+  assert.ok(thrown.length > 50 && thrown.length < 150, `${thrown.length} steps`);
+  assert.ok(Math.abs(thrown.at(-1).y) < Math.abs(thrown[0].y) / 10);
+  const count = sent.length;
+  on.fling({ x: 0, y: -1 });
+  frame();
+  on.touch();
+  frame(), frame(), frame();
+  assert.ok(sent.length <= count + 1, "a touch stops the page");
+});
+
+test("nothing is sent without permission, during a test, or after the connection ended", (t) => {
+  const { mouse, on, sent, moves, frame, blocked } = setUp(t);
+  const doEverything = () => {
+    on.tap({ point, count: 1 }), on.longPress({ point }), on.holdStart({ point }), on.holdMove({ from: point, to: point, time: 1 });
+    on.holdEnd(), on.scrollStart({ point }), on.scroll({ x: 1, y: 1 }), on.fling({ x: 1, y: 1 }), frame(), frame();
+  };
+  mouse.handle({ t: "control", allowed: false });
+  mouse.mode = "trackpad";
+  doEverything();
+  assert.equal(blocked(), 4);
+  on.move({ from: point, to: point, time: 1 });
+  assert.equal(moves.length, 1, "the picture can still be moved");
+  mouse.handle({ t: "control", allowed: true });
+  mouse.isPaused = true;
+  doEverything();
+  mouse.isPaused = false;
+  mouse.reset();
+  doEverything();
+  assert.deepEqual(sent, []);
+});
+
+test("the view follows the cursor only when it nears the edge", () => {
+  const stage = { width: 400, height: 600 };
+  const view = { zoom: 4, x: 0.5, y: 0.5 };
+  assert.equal(reveal(view, { x: 0.52, y: 0.5 }, stage, 1.5), view);
+  const moved = reveal(view, { x: 0.7, y: 0.5 }, stage, 1.5);
+  assert.ok(Math.abs(toStage({ x: 0.7, y: 0.5 }, moved, stage, 1.5).x - 340) < 1e-6);
+});

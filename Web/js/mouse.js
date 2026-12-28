@@ -1,0 +1,191 @@
+/** Below this speed, in points per millisecond, thrown pages stop. */
+const FLING_END = 0.02;
+const FLING_SLOWDOWN = 325;
+/** The Mac lets go of the button if it hears nothing for 3 seconds. */
+const STILL_HERE = 1000;
+
+/** How far the cursor goes for a finger movement. Slow is exact, fast is far. From Couchpad. */
+export function gain(speed) {
+  return 1.6 * (0.4 + 1.2 * Math.min(speed, 2.5));
+}
+
+/**
+ * Turns gestures into messages for the Mac.
+ *
+ * - "direct": tap where you want to click. One finger drags the picture.
+ * - "trackpad": one finger moves the cursor, from anywhere.
+ */
+export class Mouse {
+  mode = "direct";
+  /** False until the Mac says that it may control the mouse. */
+  isAllowed = false;
+  isPaused = false;
+  #pending = null;
+  #frame = 0;
+  #fling = null;
+  #isHolding = false;
+  #alive;
+
+  /** `screen` has `positionAt`, `sizeOfDisplay`, `move` and `reveal`. `onBlocked` explains why nothing happens. */
+  constructor({ send, screen, onBlocked, frames = globalThis }) {
+    Object.assign(this, { send, screen, onBlocked, frames });
+  }
+
+  get #isOn() {
+    return this.isAllowed && !this.isPaused;
+  }
+
+  /** What `watchGestures` calls. */
+  get gestures() {
+    return {
+      touch: () => (this.#fling = null),
+      tap: ({ point, count }) => this.#click("left", point, count),
+      longPress: ({ point }) => this.#click("right", point, 1),
+      move: (step) => this.#move(step),
+      holdStart: ({ point }) => this.#press(point),
+      holdMove: (step) => this.#drag(step),
+      holdEnd: () => this.release(),
+      scrollStart: ({ point }) => this.#startScroll(point),
+      scroll: (step) => this.#scroll(step),
+      fling: (speed) => this.#startFling(speed),
+      zoom: (change) => this.isPaused || this.screen.move(change),
+    };
+  }
+
+  handle(message) {
+    if (message.t === "control") {
+      this.isAllowed = message.allowed === true;
+      if (!this.isAllowed) this.release();
+    }
+    if (message.t === "cursor" && this.mode === "trackpad") this.screen.reveal(message);
+  }
+
+  /** Forgets everything, because the connection is gone. The Mac lets go by itself. */
+  reset() {
+    this.isAllowed = false;
+    this.#stop();
+  }
+
+  release() {
+    if (this.#isHolding) {
+      this.#flush();
+      this.send({ t: "release" });
+    }
+    this.#stop();
+  }
+
+  #stop() {
+    this.#isHolding = false;
+    this.#pending = null;
+    this.#fling = null;
+    clearInterval(this.#alive);
+  }
+
+  /** The position under a finger, or null outside the picture. In trackpad mode, the cursor counts. */
+  #target(point) {
+    return this.mode === "direct" ? this.screen.positionAt(point) : {};
+  }
+
+  #click(button, point, count) {
+    if (this.isPaused) return;
+    if (!this.isAllowed) return this.onBlocked();
+    const target = this.#target(point);
+    if (!target) return;
+    this.#flush();
+    this.send({ t: "click", b: button, n: count, ...target });
+  }
+
+  #press(point) {
+    if (this.isPaused) return;
+    if (!this.isAllowed) return this.onBlocked();
+    const target = this.#target(point);
+    if (!target) return;
+    this.#flush();
+    this.send({ t: "press", ...target });
+    this.#isHolding = true;
+    clearInterval(this.#alive);
+    this.#alive = setInterval(() => this.send({ t: "alive" }), STILL_HERE);
+  }
+
+  #move(step) {
+    if (this.mode === "trackpad" && this.#isOn) return this.#moveCursor(step);
+    if (this.isPaused) return;
+    // Without permission there is no cursor to move, so the finger drags the picture in both modes.
+    this.screen.move({ from: step.from, to: step.to, factor: 1 });
+  }
+
+  #drag(step) {
+    if (!this.#isHolding) return;
+    if (this.mode === "trackpad") return this.#moveCursor(step);
+    const target = this.screen.positionAt(step.to, { isClamped: true });
+    this.#queue({ ...this.#pending, to: target });
+  }
+
+  #moveCursor({ from, to, time }) {
+    const x = to.x - from.x;
+    const y = to.y - from.y;
+    const size = this.screen.sizeOfDisplay;
+    const factor = gain(Math.hypot(x, y) / time);
+    const by = this.#pending?.by ?? { x: 0, y: 0 };
+    this.#queue({
+      ...this.#pending,
+      by: { x: by.x + (x * factor) / size.width, y: by.y + (y * factor) / size.height },
+    });
+  }
+
+  #startScroll(point) {
+    if (this.isPaused) return;
+    if (!this.isAllowed) return this.onBlocked();
+    // macOS scrolls whatever is under the cursor.
+    const target = this.mode === "direct" && this.screen.positionAt(point);
+    if (target) this.#queue({ ...this.#pending, to: target });
+  }
+
+  #scroll({ x, y }) {
+    if (!this.#isOn) return;
+    const size = this.screen.sizeOfDisplay;
+    const scroll = this.#pending?.scroll ?? { x: 0, y: 0 };
+    this.#queue({
+      ...this.#pending,
+      scroll: { x: scroll.x + x / size.width, y: scroll.y + y / size.height },
+    });
+  }
+
+  #startFling(speed) {
+    if (!this.#isOn || Math.hypot(speed.x, speed.y) < 0.1) return;
+    const fling = { ...speed };
+    this.#fling = fling;
+    let last = this.frames.performance.now();
+    const step = (now) => {
+      if (this.#fling !== fling || !this.#isOn) return;
+      const time = Math.min(50, Math.max(0, now - last));
+      last = now;
+      this.#scroll({ x: fling.x * time, y: fling.y * time });
+      const slow = Math.exp(-time / FLING_SLOWDOWN);
+      fling.x *= slow;
+      fling.y *= slow;
+      if (Math.hypot(fling.x, fling.y) < FLING_END) this.#fling = null;
+      else this.frames.requestAnimationFrame(step);
+    };
+    this.frames.requestAnimationFrame(step);
+  }
+
+  /** Sends movement once per frame. Fingers report more often than that. */
+  #queue(pending) {
+    this.#pending = pending;
+    this.#frame ||= this.frames.requestAnimationFrame(() => {
+      this.#frame = 0;
+      this.#flush();
+    });
+  }
+
+  #flush() {
+    const pending = this.#pending;
+    this.#pending = null;
+    if (!pending) return;
+    const limit = ({ x, y }) => ({ x: Math.min(1, Math.max(-1, x)), y: Math.min(1, Math.max(-1, y)) });
+    if (pending.to) this.send({ t: "to", ...pending.to });
+    if (pending.by) this.send({ t: "by", ...limit(pending.by) });
+    if (pending.scroll) this.send({ t: "scroll", ...limit(pending.scroll) });
+  }
+}

@@ -37,6 +37,10 @@ public final class PhoneHost {
     private var port: UInt16?
     private var address: String?
     @ObservationIgnored private let capturer: ScreenCapturer
+    public let controlPermission: ControlPermission
+    /// Called when a phone connects but can not use the mouse yet.
+    @ObservationIgnored public var onMissingControl: (() -> Void)?
+    @ObservationIgnored private let mouse: MouseController
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var phoneID: UUID?
     @ObservationIgnored private var codeTimer: Task<Void, Never>?
@@ -46,12 +50,21 @@ public final class PhoneHost {
     @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private let log = Logger(subsystem: "app.thumbdesk.mac", category: "stream")
 
-    public convenience init(capturer: ScreenCapturer) {
-        self.init(capturer: capturer, store: .keychain())
+    /// With `isDryRun`, the phone's input is only logged, by kind.
+    public convenience init(capturer: ScreenCapturer, isDryRun: Bool = false) {
+        self.init(
+            capturer: capturer, store: .keychain(),
+            mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun)),
+            controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission())
     }
 
-    init(capturer: ScreenCapturer, store: PhoneStore) {
+    init(
+        capturer: ScreenCapturer, store: PhoneStore, mouse: MouseController,
+        controlPermission: ControlPermission
+    ) {
         self.capturer = capturer
+        self.mouse = mouse
+        self.controlPermission = controlPermission
         phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
     }
@@ -77,6 +90,7 @@ public final class PhoneHost {
     }
 
     public func disconnect() {
+        mouse.release()
         session?.close()
         session = nil
         phoneID = nil
@@ -138,6 +152,7 @@ public final class PhoneHost {
             // The phone may have been removed in the meantime.
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close()
+            mouse.release()
             endTest()
             session = new
             phoneID = phone.id
@@ -158,6 +173,8 @@ public final class PhoneHost {
             isPhoneConnected = true
             // Nobody is about to scan the code any more.
             if case .showing = pairing.stage { pairing.close() }
+            updateControl(of: session)
+            if !controlPermission.isAllowed { onMissingControl?() }
             Task { await logEncoder(of: session) }
             Task { await logNumbers(of: session) }
         case .message(let message): handle(message, from: session)
@@ -167,6 +184,14 @@ public final class PhoneHost {
 
     private func handle(_ message: PhoneMessage, from session: PeerSession) {
         switch message {
+        case .mouse(let command):
+            guard isPhoneConnected, controlPermission.isAllowed else { return }
+            mouse.handle(command)
+            // The phone keeps the cursor in view.
+            if case .moveBy = command {
+                let place = mouse.position
+                session.send(Data(#"{"v":1,"t":"cursor","x":\#(place.x),"y":\#(place.y)}"#.utf8))
+            }
         case .flash(let number):
             if let position = testScreen?.flash(isOdd: number % 2 == 1) { session.send(position.message) }
         case .test(let isOn):
@@ -185,6 +210,12 @@ public final class PhoneHost {
     private func use(_ settings: StreamSettings) {
         capturer.quality = CaptureQuality(maxLongSide: settings.size, fps: settings.fps)
         session?.use(settings)
+    }
+
+    private func updateControl(of session: PeerSession) {
+        controlPermission.refresh()
+        session.isControlAllowed = controlPermission.isAllowed
+        if !controlPermission.isAllowed { mouse.release() }
     }
 
     /// Clears the test from the Mac's screen and goes back to the normal settings.
@@ -208,6 +239,7 @@ public final class PhoneHost {
 
     private func logNumbers(of session: PeerSession) async {
         while session === self.session {
+            updateControl(of: session)
             if let report = await session.report() { log.notice("\(report, privacy: .public)") }
             try? await Task.sleep(for: .seconds(1))
         }

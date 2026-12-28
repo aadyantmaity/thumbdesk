@@ -12,6 +12,7 @@
       <div id="stage">
         <canvas id="backdrop" aria-hidden="true"></canvas>
         <video id="screen" autoplay muted playsinline aria-label="Your Mac’s screen"></video>
+        <p id="hint" role="status" hidden></p>
       </div>
       <div id="panel" hidden>
         <p id="stats">Measuring…</p>
@@ -22,6 +23,11 @@
         <p id="result" role="status"></p>
       </div>
       <div id="bar">
+        <div id="modes" role="group" aria-label="How your finger works">
+          <button type="button" data-mode="direct" aria-pressed="true">Direct</button>
+          <button type="button" data-mode="trackpad" aria-pressed="false">Trackpad</button>
+        </div>
+        <button id="zoom-out" type="button" hidden>Zoom Out</button>
         <button id="stats-toggle" type="button" aria-expanded="false" aria-controls="panel" hidden>Stats</button>
       </div>
     </div>

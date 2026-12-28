@@ -73,6 +73,15 @@ export function changeStage(view, before, after, shape) {
   return keepInside({ ...view, zoom }, after, shape);
 }
 
+/** Moves the view just enough to show a position, with some room around it. */
+export function reveal(view, position, stage, shape) {
+  const point = toStage(position, view, stage, shape);
+  const inside = (value, length) => limit(value, length * 0.15, length * 0.85);
+  const to = { x: inside(point.x, stage.width), y: inside(point.y, stage.height) };
+  if (to.x === point.x && to.y === point.y) return view;
+  return move(view, { from: point, to, factor: 1 }, stage, shape);
+}
+
 /** The part of the display on the stage, as a region: `x`, `y`, `w`, `h` from 0 to 1. */
 export function visibleRegion(view, stage, shape) {
   const start = toDisplay({ x: 0, y: 0 }, view, stage, shape);

@@ -51,7 +51,26 @@ struct BrowserDemo {
             PeerSession.startBitrate = Int(start * 1_000_000)
         }
         let capturer = ScreenCapturer(system: system)
-        let host = PhoneHost(capturer: capturer, store: FakeStore().store)
+        let started = ContinuousClock.now
+        var pretendCursor = CGPoint(x: 700, y: 400)
+        let host = PhoneHost(
+            capturer: capturer, store: FakeStore().store,
+            // Only prints what would happen, so the demo never moves the real mouse.
+            mouse: MouseController(
+                system: MouseController.System(
+                    post: { event in
+                        print("INPUT \(event.name)", ContinuousClock.now - started)
+                        fflush(stdout)
+                        switch event {
+                        case .move(let place, _), .drag(let place, _): pretendCursor = place
+                        default: break
+                        }
+                    },
+                    display: { CGRect(x: 0, y: 0, width: 1470, height: 956) }, cursor: { pretendCursor },
+                    schedule: system.schedule)),
+            controlPermission: ControlPermission(check: {
+                environment["THUMBDESK_DEMO_CONTROL"] != "0"
+            }))
         let screen = PretendScreen()
         host.testScreen = screen
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")

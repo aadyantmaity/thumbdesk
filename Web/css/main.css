@@ -64,10 +64,14 @@ body {
 
 #bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 8px;
   min-height: 44px;
   padding: 8px 12px;
+}
+
+#stats-toggle {
+  margin-left: auto;
 }
 
 /* Sideways: the bar goes beside the picture, where there is room to spare. */
@@ -78,8 +82,16 @@ body {
 
   #bar {
     flex-direction: column;
-    min-width: 60px;
+    align-items: stretch;
     padding: 8px;
+  }
+
+  #modes {
+    flex-direction: column;
+  }
+
+  #stats-toggle {
+    margin: auto 0 0;
   }
 }
 
@@ -126,7 +138,7 @@ body {
   font-weight: 600;
 }
 
-#stats-toggle,
+#bar button,
 #panel button {
   min-height: 44px;
   padding: 0 14px;
@@ -172,7 +184,42 @@ body {
   white-space: normal;
 }
 
-#stats-toggle[hidden],
+#bar button[hidden],
+#hint[hidden],
 #panel[hidden] {
   display: none;
+}
+
+#modes {
+  display: flex;
+  border-radius: 10px;
+  background: #2c2c2e;
+}
+
+#bar #modes button[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+}
+
+#bar button {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+#hint {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  z-index: 1;
+  width: fit-content;
+  max-width: 24em;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 85%);
+  font-size: 15px;
+  text-align: center;
+  pointer-events: none;
 }

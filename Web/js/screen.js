@@ -1,5 +1,4 @@
-import { watchGestures } from "./gestures.js";
-import { changeStage, contains, keepInside, move, visibleRegion, WHOLE } from "./view.js";
+import { changeStage, contains, fit, keepInside, move, reveal, toDisplay, visibleRegion, WHOLE } from "./view.js";
 
 const EVERYTHING = { x: 0, y: 0, w: 1, h: 1 };
 /** Asking for another part costs a whole new picture, so wait until the fingers rest. */
@@ -8,7 +7,7 @@ const REST = 250;
 const HURRY = 400;
 
 /**
- * Shows the Mac's display, zoomed and dragged by touch.
+ * Shows the Mac's display, zoomed and moved.
  *
  * The video may hold only a part of the display, so that part is sharp. An older picture of the
  * rest lies under it, so dragging never shows a hole.
@@ -25,12 +24,8 @@ export class Screen {
   #timer;
   #isPaused = false;
 
-  constructor({ stage, video, backdrop, onAsk }) {
-    Object.assign(this, { stage, video, backdrop, onAsk });
-    watchGestures(stage, {
-      onMove: (change) => this.#show(move(this.#view, change, this.#stage, this.#shape)),
-      onDoubleTap: () => this.reset(),
-    });
+  constructor({ stage, video, backdrop, onAsk, onZoom = () => {} }) {
+    Object.assign(this, { stage, video, backdrop, onAsk, onZoom });
     // Safari ignores "no zoom" in the page's settings, but not this.
     for (const name of ["gesturestart", "gesturechange", "dblclick", "contextmenu"]) {
       stage.addEventListener(name, (event) => event.preventDefault());
@@ -43,6 +38,29 @@ export class Screen {
 
   get region() {
     return this.#region;
+  }
+
+  /** Size of the whole display as it appears now, in points. Most of it can be outside the stage. */
+  get sizeOfDisplay() {
+    const { width, height } = fit(this.#stage, this.#shape);
+    return { width: width * this.#view.zoom, height: height * this.#view.zoom };
+  }
+
+  /** The display position under a point on the stage, or null if it is beside the picture. */
+  positionAt(point, { isClamped = false } = {}) {
+    const { x, y } = toDisplay(point, this.#view, this.#stage, this.#shape);
+    const inside = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+    return isClamped || (inside.x === x && inside.y === y) ? inside : null;
+  }
+
+  /** Zooms and drags the view. See `move` in view.js. */
+  move(change) {
+    this.#show(move(this.#view, change, this.#stage, this.#shape));
+  }
+
+  reveal(position) {
+    const view = reveal(this.#view, position, this.#stage, this.#shape);
+    if (view !== this.#view) this.#show(view);
   }
 
   /** The Mac says which part of the display pictures of one size show. */
@@ -105,6 +123,7 @@ export class Screen {
 
   #show(view) {
     this.#view = view;
+    this.onZoom(view.zoom > 1);
     this.#draw();
     this.#askSoon();
   }

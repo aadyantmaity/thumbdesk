@@ -11,16 +11,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let speedTest = SpeedTestOverlay()
     private var connectWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var controlWindow: NSWindow?
+    private var hasOfferedControl = false
     private var permissionWindow: NSWindow?
     private var previewWindow: NSWindow?
     private var preview: PreviewView?
 
     override init() {
         capturer = ScreenCapturer()
-        host = PhoneHost(capturer: capturer)
+        host = PhoneHost(
+            capturer: capturer, isDryRun: CommandLine.arguments.contains("--dry-run-input"))
         super.init()
         host.testScreen = speedTest
         // The window can be behind others when the phone sends the code.
+        // Once per launch, so it does not get in the way of someone who only wants to watch.
+        host.onMissingControl = { [weak self] in
+            guard let self, !hasOfferedControl else { return }
+            hasOfferedControl = true
+            showControlWindow()
+        }
         host.onRequest = { [weak self] in self?.bringToFront(self?.connectWindow) }
     }
 
@@ -36,6 +45,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         capturer.refreshPermission()
+        host.controlPermission.refresh()
+    }
+
+    /// Also lets go of a mouse button that the phone holds.
+    func applicationWillTerminate(_ notification: Notification) {
+        host.disconnect()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -70,6 +85,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         host.startPairing()
         bringToFront(connectWindow)
+    }
+
+    func showControlWindow() {
+        host.controlPermission.refresh()
+        if controlWindow == nil {
+            controlWindow = makeWindow(
+                title: "Mouse Control", style: [.titled, .closable],
+                content: ControlView(
+                    permission: host.controlPermission,
+                    close: { [weak self] in self?.controlWindow?.close() }))
+        }
+        bringToFront(controlWindow)
     }
 
     func showSettingsWindow() {
@@ -127,6 +154,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             connectWindow = nil
         } else if window === settingsWindow {
             settingsWindow = nil
+        } else if window === controlWindow {
+            controlWindow = nil
         }
     }
 

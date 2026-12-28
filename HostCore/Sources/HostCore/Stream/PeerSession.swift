@@ -34,7 +34,11 @@ final class PeerSession: NSObject {
     private var control: RTCDataChannel?
     private var pictures: Task<Void, Never>?
     private var picture: PictureInfo?
-    private var messageLimit = RateLimit(perSecond: 200)
+    /// Whether the phone may use the mouse. The phone is told now and on every change.
+    var isControlAllowed = false {
+        didSet { if isControlAllowed != oldValue { sendControl() } }
+    }
+    private var messageLimit = RateLimit(perSecond: 300)
     private var settings: StreamSettings
     private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double, offered: Double)?
 
@@ -176,6 +180,11 @@ final class PeerSession: NSObject {
 
     fileprivate func becameReady() {
         if let picture { send(picture.message) }
+        sendControl()
+    }
+
+    private func sendControl() {
+        send(Data(#"{"v":1,"t":"control","allowed":\#(isControlAllowed)}"#.utf8))
     }
 
     /// Tells the phone which part of the display the next pictures show.

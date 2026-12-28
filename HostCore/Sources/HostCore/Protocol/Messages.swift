@@ -29,6 +29,7 @@ enum PhoneMessage: Equatable {
     case tune(StreamSettings)
     /// The part of the display the phone shows now.
     case view(CaptureRegion)
+    case mouse(MouseCommand)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
     case result(SpeedResult)
 
@@ -65,6 +66,20 @@ enum PhoneMessage: Equatable {
                 (0.01...1).contains(body.h), body.x + body.w <= 1.001, body.y + body.h <= 1.001
             else { throw Refused() }
             self = .view(CaptureRegion(x: body.x, y: body.y, width: body.w, height: body.h))
+        case "to":
+            self = .mouse(.moveTo(try Self.position(in: data)))
+        case "by":
+            self = .mouse(.moveBy(try Self.distance(in: data)))
+        case "scroll":
+            self = .mouse(.scroll(try Self.distance(in: data)))
+        case "click":
+            let body = try decoder.decode(Click.self, from: data)
+            guard (1...3).contains(body.n) else { throw Refused() }
+            self = .mouse(.click(body.b, count: body.n, at: try Self.optionalPosition(in: data)))
+        case "press":
+            self = .mouse(.press(at: try Self.optionalPosition(in: data)))
+        case "release": self = .mouse(.release)
+        case "alive": self = .mouse(.stillHere)
         case "result":
             let body = try decoder.decode(SpeedResult.self, from: data)
             // The label goes into the log, so it must not be able to hold anything else.
@@ -79,6 +94,31 @@ enum PhoneMessage: Equatable {
         }
     }
 
+    private static func position(in data: Data) throws -> CGPoint {
+        guard let position = try optionalPosition(in: data) else { throw Refused() }
+        return position
+    }
+
+    private static func optionalPosition(in data: Data) throws -> CGPoint? {
+        let body = try JSONDecoder().decode(Place.self, from: data)
+        if body.x == nil, body.y == nil { return nil }
+        guard let x = body.x, let y = body.y, (0...1).contains(x), (0...1).contains(y) else {
+            throw Refused()
+        }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// At most the whole display at once.
+    private static func distance(in data: Data) throws -> CGVector {
+        let body = try JSONDecoder().decode(Place.self, from: data)
+        guard let x = body.x, let y = body.y, (-1...1).contains(x), (-1...1).contains(y) else {
+            throw Refused()
+        }
+        return CGVector(dx: x, dy: y)
+    }
+
+    private struct Place: Decodable { var x, y: Double? }
+    private struct Click: Decodable { var b: MouseCommand.Button; var n: Int }
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
     private struct Test: Decodable { var on: Bool }
