@@ -15,7 +15,7 @@ struct MessageTests {
         #expect(
             try read(#"{"v":1,"t":"view","x":0.25,"y":0,"w":0.5,"h":1}"#)
                 == .view(CaptureRegion(x: 0.25, y: 0, width: 0.5, height: 1)))
-        let result = #"{"v":1,"t":"result","label":"1280 30fps 4Mbps low buffer","middle":80.5,"worst":120,"missed":0,"fps":29.9,"mbps":3.2,"rtt":6,"dropped":1}"#
+        let result = #"{"v":1,"t":"result","label":"1280 30fps 4Mbps low buffer","middle":80.5,"worst":120,"missed":0,"fps":29.9,"mbps":3.2,"rtt":6,"uneven":9.5,"dropped":1}"#
         guard case .result(let value) = try read(result) else { return #expect(Bool(false)) }
         #expect(value.middle == 80.5)
     }
@@ -28,8 +28,8 @@ struct MessageTests {
             #"{"v":1,"t":"tune","size":99999,"fps":60,"mbps":8}"#,
             #"{"v":1,"t":"tune","size":1920,"fps":0,"mbps":8}"#,
             #"{"v":1,"t":"tune","size":1920,"fps":60,"mbps":900}"#,
-            #"{"v":1,"t":"result","label":"a\nb","middle":1,"worst":1,"missed":0,"fps":1,"mbps":1,"rtt":1,"dropped":0}"#,
-            #"{"v":1,"t":"result","label":"a","middle":-1,"worst":1,"missed":0,"fps":1,"mbps":1,"rtt":1,"dropped":0}"#,
+            #"{"v":1,"t":"result","label":"a\nb","middle":1,"worst":1,"missed":0,"fps":1,"mbps":1,"rtt":1,"uneven":1,"dropped":0}"#,
+            #"{"v":1,"t":"result","label":"a","middle":-1,"worst":1,"missed":0,"fps":1,"mbps":1,"rtt":1,"uneven":1,"dropped":0}"#,
             #"{"v":1,"t":"view","x":0.6,"y":0,"w":0.5,"h":1}"#,
             #"{"v":1,"t":"view","x":-0.1,"y":0,"w":0.5,"h":1}"#,
             #"{"v":1,"t":"view","x":0,"y":0,"w":0,"h":1}"#,

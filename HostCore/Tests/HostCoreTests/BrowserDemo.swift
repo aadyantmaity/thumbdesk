@@ -20,7 +20,10 @@ struct BrowserDemo {
     nonisolated static let linkFile = ProcessInfo.processInfo.environment["THUMBDESK_DEMO"]
 
     nonisolated static let showsZoom =
-        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "zoom"
+        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"]?.hasPrefix("zoom") == true
+    /// With "zoom-moving" the whole display scrolls.
+    nonisolated static let zoomMoves =
+        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "zoom-moving"
     nonisolated static let textJumps =
         ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "jump"
     nonisolated static let showsText =
@@ -100,11 +103,16 @@ private final class Painter: CaptureSession {
         onStart()
         task = Task.detached { [size, onFrame] in
             var number = 0
+            var next = ContinuousClock.now
             while !Task.isCancelled {
+                next += .microseconds(16_667)
                 if BrowserDemo.showsZoom {
-                    if number % 60 == 0 || wanted.withLock({ $0.changed }) { onFrame(paintDisplay()) }
+                    let moves = BrowserDemo.zoomMoves
+                    if moves || number % 60 == 0 || wanted.withLock({ $0.changed }) {
+                        onFrame(paintDisplay(movedBy: moves ? number * 6 % 1880 : 0))
+                    }
                     number += 1
-                    try? await Task.sleep(for: .microseconds(16_000))
+                    try? await Task.sleep(until: next, tolerance: .zero)
                     continue
                 }
                 if BrowserDemo.showsText {
@@ -113,7 +121,7 @@ private final class Painter: CaptureSession {
                     onFrame(paint(number, size))
                 }
                 number += 1
-                try? await Task.sleep(for: .microseconds(16_000))
+                try? await Task.sleep(until: next, tolerance: .zero)
             }
         }
     }
@@ -130,7 +138,7 @@ private let wanted = OSAllocatedUnfairLock(initialState: (quality: CaptureQualit
 private let regions = RegionTable()
 
 private let display: Data = {
-    let width = 2940, height = 1912
+    let width = 2940, height = 1912 * 2
     let context = CGContext(
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
@@ -140,7 +148,7 @@ private let display: Data = {
         kCTFontAttributeName: CTFontCreateWithName("Helvetica" as CFString, 26, nil),
         kCTForegroundColorAttributeName: CGColor(gray: 0.1, alpha: 1),
     ] as CFDictionary
-    for row in 0..<47 {
+    for row in 0..<95 {
         for column in 0..<10 {
             let string = CFAttributedStringCreate(nil, "r\(row) c\(column) normal-size text" as CFString, attributes)!
             context.textPosition = CGPoint(x: 10 + column * 294, y: height - 40 * (row + 1))
@@ -150,7 +158,7 @@ private let display: Data = {
     return Data(bytes: context.data!, count: width * height)
 }()
 
-private func paintDisplay() -> CapturedFrame {
+private func paintDisplay(movedBy rows: Int) -> CapturedFrame {
     let quality = wanted.withLock { value in
         value.changed = false
         return value.quality
@@ -159,7 +167,7 @@ private func paintDisplay() -> CapturedFrame {
     plan.size = regions.claim(plan.size, for: plan.region)
     let frame = makePicture(plan.size) { base, row in
         display.withUnsafeBytes { bytes in
-            let start = Int(plan.source.minY * 2) * 2940 + Int(plan.source.minX * 2)
+            let start = (Int(plan.source.minY * 2) + rows) * 2940 + Int(plan.source.minX * 2)
             var from = vImage_Buffer(
                 data: UnsafeMutableRawPointer(mutating: bytes.baseAddress! + start),
                 height: vImagePixelCount(plan.source.height * 2), width: vImagePixelCount(plan.source.width * 2),

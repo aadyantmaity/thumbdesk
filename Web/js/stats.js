@@ -44,6 +44,18 @@ export function describeStats(stats) {
   ].join("\n");
 }
 
+/**
+ * How far off the beat pictures appear: 95% are closer than this, in milliseconds.
+ * Each picture is `{ shown, made }`: when it appeared, and its own time from the Mac.
+ */
+export function unevenness(pictures) {
+  if (pictures.length < 2) return 0;
+  const waits = pictures.map(({ shown, made }) => shown - made).sort((a, b) => a - b);
+  const usual = waits[waits.length >> 1];
+  const off = waits.map((wait) => Math.abs(wait - usual)).sort((a, b) => a - b);
+  return off[Math.floor((off.length - 1) * 0.95)];
+}
+
 /** `null` stands for a flash that was never seen. */
 export function middleAndWorst(times) {
   const seen = times.filter((time) => time !== null).sort((a, b) => a - b);

@@ -1,4 +1,4 @@
-import { compareStats, middleAndWorst, readStats } from "./stats.js";
+import { compareStats, middleAndWorst, readStats, unevenness } from "./stats.js";
 
 const FLASHES = 20;
 const FLASH_LIMIT = 1500;
@@ -22,11 +22,11 @@ export const COMPARISON = [
 
 export const labelFor = ({ size, fps, mbps }) => `${size} ${fps}fps ${mbps}Mbps`;
 
-/** Asks the browser to hold back as little as it can. Returns false if it has no such setting. */
-export function setLowBuffer(pc) {
+/** How long the browser should hold pictures to even out the motion. False if it has no such setting. */
+export function setBuffer(pc, { isSmooth }) {
   const receiver = pc.getReceivers().find((item) => item.track?.kind === "video");
   if (!receiver || !("jitterBufferTarget" in receiver)) return false;
-  receiver.jitterBufferTarget = 0;
+  receiver.jitterBufferTarget = isSmooth ? 50 : 0;
   return true;
 }
 
@@ -62,16 +62,19 @@ export class SpeedTest {
     await sleep(500);
     const before = readStats(await this.pc.getStats());
     const times = [];
+    const pictures = [];
+    const stopWatching = this.#watchPictures(pictures);
     for (let index = 0; index < FLASHES; index++) {
       times.push(await this.#flash());
       onProgress(index + 1, FLASHES);
       // Uneven gaps, so flashes do not fall into step with the frames.
       await sleep(100 + Math.random() * 150);
     }
+    stopWatching();
     const change = compareStats(before, readStats(await this.pc.getStats()));
-    const result = { label, ...middleAndWorst(times), ...change };
-    const { middle, worst, missed, fps, mbps, rtt, dropped } = result;
-    this.send({ t: "result", label, middle, worst, missed, fps, mbps, rtt, dropped });
+    const result = { label, ...middleAndWorst(times), ...change, uneven: unevenness(pictures) };
+    const { middle, worst, missed, fps, mbps, rtt, dropped, uneven } = result;
+    this.send({ t: "result", label, middle, worst, missed, fps, mbps, rtt, dropped, uneven });
     if (!keepPage) this.send({ t: "test", on: false });
     return result;
   }
@@ -91,6 +94,18 @@ export class SpeedTest {
       this.send({ t: "test", on: false });
     }
     return results;
+  }
+
+  #watchPictures(pictures) {
+    let isOver = false;
+    const look = (now, frame) => {
+      if (isOver) return;
+      const made = frame.rtpTimestamp === undefined ? frame.mediaTime * 1000 : frame.rtpTimestamp / 90;
+      pictures.push({ shown: Math.max(now, frame.expectedDisplayTime ?? 0), made });
+      this.video.requestVideoFrameCallback(look);
+    };
+    this.video.requestVideoFrameCallback(look);
+    return () => (isOver = true);
   }
 
   /** Asks for the other color and returns how long it took to appear, or null. */

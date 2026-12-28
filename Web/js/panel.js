@@ -1,3 +1,4 @@
+import { setBuffer } from "./speedtest.js";
 import { compareStats, describeStats, readStats } from "./stats.js";
 
 const $ = (id) => document.getElementById(id);
@@ -11,17 +12,24 @@ export class Panel {
   #connection;
 
   #onTest;
+  isSmooth = false;
 
   constructor({ onTest }) {
     this.#onTest = onTest;
     $("stats-toggle").onclick = () => this.#setOpen($("panel").hidden);
     $("test").onclick = () =>
       this.#run(async (test) => {
-        const result = await test.run("Current settings", {
+        const result = await test.run(this.isSmooth ? "Smoother" : "Fast", {
           onProgress: (done, all) => this.#say(`Testing ${done} of ${all}`),
         });
-        return `Delay ${whole(result.middle)} ms, worst ${whole(result.worst)} ms\n${whole(result.fps)} frames a second`;
+        return `Delay ${whole(result.middle)} ms, worst ${whole(result.worst)} ms\n${whole(result.fps)} frames a second, uneven by ${whole(result.uneven)} ms`;
       });
+    $("smooth").onclick = () => {
+      this.isSmooth = !this.isSmooth;
+      $("smooth").setAttribute("aria-checked", String(this.isSmooth));
+      const isSet = this.#connection && setBuffer(this.#connection.pc, { isSmooth: this.isSmooth });
+      if (!isSet) this.#say("This version of Safari does not support this.");
+    };
     $("compare").onclick = () =>
       this.#run(async (test) => {
         const results = await test.compare((done, all) =>

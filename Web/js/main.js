@@ -2,7 +2,7 @@ import { canRetry, keyFromHash, messageFor } from "./pairing.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
 import { followKeyboard, Screen } from "./screen.js";
-import { setLowBuffer, SpeedTest } from "./speedtest.js";
+import { setBuffer, SpeedTest } from "./speedtest.js";
 
 const video = document.querySelector("#screen");
 const notice = document.querySelector("#notice");
@@ -42,7 +42,7 @@ function start() {
     key,
     onStream(stream) {
       video.srcObject = stream;
-      setLowBuffer(connection.pc);
+      setBuffer(connection.pc, { isSmooth: panel.isSmooth });
       // Safari can refuse to play by itself, for example in Low Power Mode.
       video.play().catch((error) => {
         if (error.name === "NotAllowedError") {

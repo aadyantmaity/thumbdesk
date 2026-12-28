@@ -19,7 +19,7 @@ final class PeerSession: NSObject {
 
     private static let factory: RTCPeerConnectionFactory = {
         let options: any WebRTCOptions.Type = PinnedWebRTCOptions.self
-        options.showPicturesImmediately()
+        options.allowShortBuffer()
         RTCInitializeSSL()
         return RTCPeerConnectionFactory(
             encoderFactory: EncoderFactory(),
@@ -36,7 +36,7 @@ final class PeerSession: NSObject {
     private var picture: PictureInfo?
     private var messageLimit = RateLimit(perSecond: 200)
     private var settings: StreamSettings
-    private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double)?
+    private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double, offered: Double)?
 
     init(
         frames: LatestFrame, settings: StreamSettings = .standard,
@@ -119,18 +119,19 @@ final class PeerSession: NSObject {
             (item?.values[key] as? NSNumber)?.doubleValue ?? 0
         }
         guard let video = items.first(where: { $0.type == "outbound-rtp" }) else { return nil }
+        let source = items.first { $0.type == "media-source" }
         let remote = items.first { $0.type == "remote-inbound-rtp" }
         let route = items.first { $0.type == "candidate-pair" && number($0, "nominated") == 1 }
         let frames = number(video, "framesEncoded"), bytes = number(video, "bytesSent")
-        let quality = number(video, "qpSum")
-        defer { lastReport = (video.timestamp_us, frames, bytes, quality) }
+        let quality = number(video, "qpSum"), offered = number(source, "frames")
+        defer { lastReport = (video.timestamp_us, frames, bytes, quality, offered) }
         guard let last = lastReport else { return nil }
         let seconds = max(0.001, (video.timestamp_us - last.time) / 1_000_000)
         let newFrames = frames - last.frames
         return String(
-            format: "%.0f fps, sent %.2f Mbps, target %.2f, available %.2f, qp %.0f, rtt %.0f ms, "
+            format: "%.0f of %.0f fps, sent %.2f Mbps, target %.2f, available %.2f, qp %.0f, rtt %.0f ms, "
                 + "lost %.1f%%, resent %.0f, keyframes %.0f, limited by %@",
-            newFrames / seconds, (bytes - last.bytes) * 8 / seconds / 1_000_000,
+            newFrames / seconds, (offered - last.offered) / seconds, (bytes - last.bytes) * 8 / seconds / 1_000_000,
             number(video, "targetBitrate") / 1_000_000,
             number(route, "availableOutgoingBitrate") / 1_000_000,
             newFrames > 0 ? (quality - last.quality) / newFrames : 0,

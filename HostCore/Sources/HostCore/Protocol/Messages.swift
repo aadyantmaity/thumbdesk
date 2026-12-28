@@ -33,7 +33,7 @@ enum PhoneMessage: Equatable {
 
     struct SpeedResult: Equatable, Decodable {
         var label: String
-        var middle, worst, fps, mbps, rtt: Double
+        var middle, worst, fps, mbps, rtt, uneven: Double
         var missed, dropped: Int
     }
 
@@ -68,7 +68,7 @@ enum PhoneMessage: Equatable {
             let body = try decoder.decode(SpeedResult.self, from: data)
             // The label goes into the log, so it must not be able to hold anything else.
             guard body.label.wholeMatch(of: /[A-Za-z0-9 .,]{1,40}/) != nil,
-                [body.middle, body.worst, body.fps, body.mbps, body.rtt].allSatisfy({
+                [body.middle, body.worst, body.fps, body.mbps, body.rtt, body.uneven].allSatisfy({
                     (0...100_000).contains($0)
                 }),
                 (0...1000).contains(body.missed), (0...1_000_000).contains(body.dropped)

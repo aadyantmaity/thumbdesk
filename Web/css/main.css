@@ -167,3 +167,20 @@ body {
 #panel[hidden] {
   display: none;
 }
+
+#smooth {
+  margin-top: 10px;
+}
+
+#smooth::after {
+  content: ": Off";
+}
+
+#smooth[aria-checked="true"]::after {
+  content: ": On";
+}
+
+#panel #smooth[aria-checked="true"] {
+  background: #fff;
+  color: #000;
+}
