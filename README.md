@@ -2,7 +2,7 @@
 
 A free Mac menu bar app that lets you see and control your Mac from Safari on an iPhone, with nothing to install on the phone.
 
-**Status:** early development. The app only shows a menu bar icon so far. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early development. You can see your Mac's screen on an iPhone on the same Wi-Fi, but not control it yet. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Build
 
@@ -13,6 +13,10 @@ scripts/build.sh
 open build/DerivedData/Build/Products/Debug/Thumbdesk.app
 scripts/test.sh
 ```
+
+## Safety
+
+The QR code contains a key that is new each time Thumbdesk starts. Anyone who has it and is on your network can see your screen until you quit the app. The page loads over plain HTTP, so use Thumbdesk only on Wi-Fi you trust.
 
 ## Credits
 

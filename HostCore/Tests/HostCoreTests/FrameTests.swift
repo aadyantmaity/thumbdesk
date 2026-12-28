@@ -24,7 +24,7 @@ struct LatestFrameTests {
     @Test func ignoresFramesFromAnOldStream() {
         let frames = LatestFrame()
         let handled = OSAllocatedUnfairLock(initialState: 0)
-        frames.setHandler { _ in handled.withLock { $0 += 1 } }
+        _ = frames.addHandler { _ in handled.withLock { $0 += 1 } }
         frames.accept(source: 1)
         #expect(frames.publish(makeFrame(1), from: 1))
         frames.accept(source: 2)
@@ -39,7 +39,7 @@ struct LatestFrameTests {
     @Test func handlerCanReadTheCurrentFrame() {
         let frames = LatestFrame()
         let seen = OSAllocatedUnfairLock<Int64?>(initialState: nil)
-        frames.setHandler { [unowned frames] _ in
+        _ = frames.addHandler { [unowned frames] _ in
             let value = frames.current?.timestamp.value
             seen.withLock { $0 = value }
         }

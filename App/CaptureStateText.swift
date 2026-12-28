@@ -13,8 +13,4 @@ extension CaptureState {
         case .retrying: "Screen capture stopped. Trying again"
         }
     }
-
-    var isMissingAccess: Bool {
-        self == .needsPermission || self == .needsRestart
-    }
 }

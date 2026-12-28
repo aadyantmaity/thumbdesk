@@ -1,6 +1,9 @@
 import CoreGraphics
 import Observation
 
+/// Who needs the picture. Capture runs while there is at least one.
+public enum CaptureUser: Sendable { case preview, phone }
+
 /// Captures the main display. The interface reads `state` and never touches ScreenCaptureKit.
 ///
 /// `CaptureMachine` makes the decisions. This class passes it events and carries out its effects.
@@ -21,6 +24,9 @@ public final class ScreenCapturer {
         }
     }
 
+    /// Called when someone stops capture from the macOS menu bar control.
+    @ObservationIgnored var onStoppedByUser: (() -> Void)?
+    @ObservationIgnored private var users: Set<CaptureUser> = []
     @ObservationIgnored private var machine = CaptureMachine()
     @ObservationIgnored private let system: CaptureSystem
     @ObservationIgnored private let meter = FrameMeter()
@@ -39,9 +45,16 @@ public final class ScreenCapturer {
     }
 
     /// Starts capture, or moves to `needsPermission` without showing a system prompt.
-    public func start() { send(.startRequested) }
+    public func start(for user: CaptureUser = .preview) {
+        users.insert(user)
+        send(.startRequested)
+    }
 
-    public func stop() { send(.stopRequested) }
+    /// Stops capture when nobody else needs it.
+    public func stop(for user: CaptureUser = .preview) {
+        users.remove(user)
+        if users.isEmpty { send(.stopRequested) }
+    }
 
     /// Shows the macOS prompt the first time. Later calls have no visible effect.
     public func requestPermission() {
@@ -61,6 +74,7 @@ public final class ScreenCapturer {
         if state != machine.state { state = machine.state }
         if captureSize != machine.captureSize { captureSize = machine.captureSize }
         updateMeterReader()
+        if case .streamFailed(_, .stoppedByUser) = event, state == .stopped { onStoppedByUser?() }
     }
 
     private func perform(_ effect: CaptureMachine.Effect) {

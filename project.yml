@@ -14,7 +14,11 @@ targets:
   Thumbdesk:
     type: application
     platform: macOS
-    sources: [App]
+    sources:
+      - App
+      - path: Web
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: HostCore
     settings:

@@ -62,6 +62,26 @@ struct ScreenCapturerTests {
     private let mac = FakeMac()
     private let size = PixelSize(width: 1920, height: 1080)
 
+    @Test func captureRunsWhileAnyoneNeedsIt() {
+        let capturer = ScreenCapturer(system: mac.system)
+        var stops = 0
+        capturer.onStoppedByUser = { stops += 1 }
+        capturer.start(for: .preview)
+        capturer.start(for: .phone)
+        mac.sessions[0].onEvent(.started(size))
+        capturer.stop(for: .preview)
+        #expect(capturer.state == .running)
+        capturer.stop(for: .phone)
+        #expect(capturer.state == .stopped)
+        #expect(stops == 0)
+
+        capturer.start(for: .phone)
+        mac.sessions[1].onEvent(.started(size))
+        mac.sessions[1].onEvent(.failed(.stoppedByUser))
+        #expect(capturer.state == .stopped)
+        #expect(stops == 1)
+    }
+
     @Test func publishesFramesAndKeepsTheLastOne() {
         let capturer = ScreenCapturer(system: mac.system)
         capturer.start()

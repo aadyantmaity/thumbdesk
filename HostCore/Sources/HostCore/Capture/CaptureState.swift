@@ -12,4 +12,6 @@ public enum CaptureState: Equatable, Sendable {
     case paused
     /// The stream failed and will be started again. `attempt` counts from 1.
     case retrying(attempt: Int)
+
+    public var isMissingAccess: Bool { self == .needsPermission || self == .needsRestart }
 }

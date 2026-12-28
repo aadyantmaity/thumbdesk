@@ -4,8 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Thumbdesk</title>
+    <link rel="stylesheet" href="/css/main.css">
+    <script type="module" src="/js/main.js"></script>
   </head>
   <body>
-    <p>Thumbdesk cannot show your Mac yet.</p>
+    <video id="screen" autoplay muted playsinline aria-label="Your Mac’s screen"></video>
+    <div id="notice" role="status">
+      <p id="message">Connecting to your Mac…</p>
+      <button id="action" type="button" hidden>Try Again</button>
+    </div>
+    <noscript>Turn on JavaScript in Safari’s settings to use Thumbdesk.</noscript>
   </body>
 </html>

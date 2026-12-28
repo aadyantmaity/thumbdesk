@@ -7,8 +7,16 @@ struct ThumbdeskApp: App {
     private let info = AppInfo(infoDictionary: Bundle.main.infoDictionary ?? [:])
 
     var body: some Scene {
-        MenuBarExtra("Thumbdesk", systemImage: "rectangle.and.hand.point.up.left") {
+        MenuBarExtra {
             MenuContent(title: info.title, capturer: controller.capturer, controller: controller)
+        } label: {
+            // The filled icon shows that a phone can see the screen.
+            Image(
+                systemName: controller.host.isPhoneConnected
+                    ? "rectangle.and.hand.point.up.left.fill" : "rectangle.and.hand.point.up.left"
+            )
+            .accessibilityLabel(
+                controller.host.isPhoneConnected ? "Thumbdesk, iPhone connected" : "Thumbdesk")
         }
     }
 }
@@ -20,10 +28,15 @@ private struct MenuContent: View {
 
     var body: some View {
         Text(title)
-        Text(capturer.state.summary)
+        Text(controller.host.isPhoneConnected ? "iPhone connected" : capturer.state.summary)
         Divider()
         if capturer.state.isMissingAccess {
             Button("Allow Screen Recording…") { controller.showPermissionWindow() }
+        }
+        if controller.host.isPhoneConnected {
+            Button("Disconnect iPhone") { controller.host.disconnect() }
+        } else {
+            Button("Connect iPhone…") { controller.showConnectWindow() }
         }
         Button("Show Screen Preview") { controller.showPreviewWindow() }
         Divider()

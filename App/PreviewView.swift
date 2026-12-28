@@ -9,6 +9,7 @@ final class PreviewView: NSView {
     private let displayLayer = AVSampleBufferDisplayLayer()
     private var format: CMVideoFormatDescription?
     private var isActive = false
+    private var handler: LatestFrame.HandlerID?
     private var retry: Task<Void, Never>?
     private var statusObservation: NSKeyValueObservation?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -35,7 +36,7 @@ final class PreviewView: NSView {
         // At most one draw waits for the main thread. It reads the newest frame when it runs,
         // so frames that arrive in between are skipped.
         let drawIsWaiting = OSAllocatedUnfairLock(initialState: false)
-        frames.setHandler { [weak self] _ in
+        handler = frames.addHandler { [weak self] _ in
             let alreadyWaiting = drawIsWaiting.withLock { waiting in
                 defer { waiting = true }
                 return waiting
@@ -66,7 +67,8 @@ final class PreviewView: NSView {
     func stop() {
         guard isActive else { return }
         isActive = false
-        frames.setHandler(nil)
+        if let handler { frames.removeHandler(handler) }
+        handler = nil
         retry?.cancel()
         retry = nil
         statusObservation = nil

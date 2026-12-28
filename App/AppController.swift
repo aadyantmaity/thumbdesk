@@ -2,16 +2,28 @@ import AppKit
 import HostCore
 import SwiftUI
 
-/// Owns the capturer and the app's windows. Capture runs only while the preview window is open.
+/// Owns the capturer, the phone connection and the app's windows. Capture runs only while the preview
+/// window is open or a phone is connected.
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    let capturer = ScreenCapturer()
+    let capturer: ScreenCapturer
+    let host: PhoneHost
+    private var connectWindow: NSWindow?
     private var permissionWindow: NSWindow?
     private var previewWindow: NSWindow?
     private var preview: PreviewView?
 
+    override init() {
+        capturer = ScreenCapturer()
+        host = PhoneHost(capturer: capturer)
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         capturer.refreshPermission()
+        if let web = Bundle.main.url(forResource: "Web", withExtension: nil) {
+            Task { await host.start(webDirectory: web) }
+        }
         if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
             showPermissionWindow()
         }
@@ -42,6 +54,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             )
         }
         bringToFront(permissionWindow)
+    }
+
+    func showConnectWindow() {
+        capturer.refreshPermission()
+        guard !capturer.state.isMissingAccess else { return showPermissionWindow() }
+        if connectWindow == nil {
+            connectWindow = makeWindow(
+                title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host))
+        }
+        bringToFront(connectWindow)
     }
 
     func showPreviewWindow() {
@@ -84,6 +106,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             previewWindow = nil
         } else if window === permissionWindow {
             permissionWindow = nil
+        } else if window === connectWindow {
+            connectWindow = nil
         }
     }
 
