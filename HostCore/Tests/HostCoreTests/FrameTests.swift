@@ -77,9 +77,13 @@ struct FrameRateCounterTests {
 
 @MainActor
 struct StreamSessionTests {
-    @Test func configurationMatchesThePlan() {
-        let configuration = StreamSession.configuration(for: PixelSize(width: 1920, height: 1248), fps: 60)
+    @Test func configurationMatchesThePlan() throws {
+        let configuration = StreamSession.configuration(
+            for: try #require(
+                CapturePlan(points: CGSize(width: 1470, height: 956), scale: 2, quality: CaptureQuality())),
+            fps: 60)
         #expect(configuration.width == 1920 && configuration.height == 1248)
+        #expect(configuration.sourceRect == CGRect(x: 0, y: 0, width: 1470, height: 956))
         #expect(configuration.pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         #expect(configuration.showsCursor)
         #expect(!configuration.capturesAudio)

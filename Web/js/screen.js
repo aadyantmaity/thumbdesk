@@ -1,0 +1,179 @@
+import { watchGestures } from "./gestures.js";
+import { changeStage, contains, keepInside, move, visibleRegion, WHOLE } from "./view.js";
+
+const EVERYTHING = { x: 0, y: 0, w: 1, h: 1 };
+/** Asking for another part costs a whole new picture, so wait until the fingers rest. */
+const REST = 250;
+/** While dragging past the edge of the sharp part, ask at most this often. */
+const HURRY = 400;
+
+/**
+ * Shows the Mac's display, zoomed and dragged by touch.
+ *
+ * The video may hold only a part of the display, so that part is sharp. An older picture of the
+ * rest lies under it, so dragging never shows a hole.
+ */
+export class Screen {
+  #view = WHOLE;
+  #stage = { width: 1, height: 1 };
+  #shape = 1.6;
+  /** What pictures of each size show, as "1920x1248" → region. The Mac announces every size. */
+  #regions = new Map();
+  #region = EVERYTHING;
+  #asked = EVERYTHING;
+  #askedAt = 0;
+  #timer;
+  #isPaused = false;
+
+  constructor({ stage, video, backdrop, onAsk }) {
+    Object.assign(this, { stage, video, backdrop, onAsk });
+    watchGestures(stage, {
+      onMove: (change) => this.#show(move(this.#view, change, this.#stage, this.#shape)),
+      onDoubleTap: () => this.reset(),
+    });
+    // Safari ignores "no zoom" in the page's settings, but not this.
+    for (const name of ["gesturestart", "gesturechange", "dblclick", "contextmenu"]) {
+      stage.addEventListener(name, (event) => event.preventDefault());
+    }
+    stage.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
+    video.addEventListener("resize", () => this.#matchPicture());
+    new ResizeObserver(() => this.#measure()).observe(stage);
+    this.#measure();
+  }
+
+  get region() {
+    return this.#region;
+  }
+
+  /** The Mac says which part of the display pictures of one size show. */
+  handle(message) {
+    if (message.t !== "picture") return;
+    const { width, height, x, y, w, h, shape } = message;
+    const key = `${width}x${height}`;
+    this.#regions.delete(key);
+    this.#regions.set(key, { x, y, w, h });
+    if (this.#regions.size > 8) this.#regions.delete(this.#regions.keys().next().value);
+    if (shape > 0) this.#shape = shape;
+    this.#matchPicture();
+    this.#show(keepInside(this.#view, this.#stage, this.#shape));
+  }
+
+  /** A new connection starts with the whole display. */
+  restart() {
+    this.#regions.clear();
+    this.#region = this.#asked = EVERYTHING;
+    this.#draw();
+  }
+
+  /** Asks again for the part on screen, for example after connecting. */
+  refresh() {
+    this.#askSoon();
+  }
+
+  reset() {
+    this.#show(WHOLE);
+  }
+
+  /** The speed test needs the whole display and no changes. */
+  pause(isPaused) {
+    this.#isPaused = isPaused;
+    if (isPaused) {
+      this.reset();
+      clearTimeout(this.#timer?.id);
+      this.#timer = undefined;
+      this.#ask(EVERYTHING);
+    } else {
+      this.#askSoon();
+    }
+  }
+
+  #measure() {
+    const stage = { width: this.stage.clientWidth, height: this.stage.clientHeight };
+    if (stage.width < 1 || stage.height < 1) return;
+    const view = changeStage(this.#view, this.#stage, stage, this.#shape);
+    this.#stage = stage;
+    this.#show(view);
+  }
+
+  #matchPicture() {
+    const region = this.#regions.get(`${this.video.videoWidth}x${this.video.videoHeight}`);
+    // An unknown size means the Mac's message is still on its way.
+    if (!region) return;
+    this.#region = region;
+    this.#draw();
+  }
+
+  #show(view) {
+    this.#view = view;
+    this.#draw();
+    this.#askSoon();
+  }
+
+  #draw() {
+    const { zoom, x, y } = this.#view;
+    const { width, height } = this.#stage;
+    const fitted = Math.min(width, height * this.#shape);
+    const shownWidth = fitted * zoom;
+    const shownHeight = shownWidth / this.#shape;
+    const place = (element, region) => {
+      const left = width / 2 + (region.x - x) * shownWidth;
+      const top = height / 2 + (region.y - y) * shownHeight;
+      // The element keeps the size of the stage, and is only stretched. That is smooth.
+      element.style.transform = `translate(${left}px, ${top}px) scale(${(region.w * shownWidth) / width}, ${(region.h * shownHeight) / height})`;
+    };
+    place(this.video, this.#region);
+    place(this.backdrop, EVERYTHING);
+  }
+
+  #askSoon() {
+    if (this.#isPaused) return;
+    const visible = visibleRegion(this.#view, this.#stage, this.#shape);
+    const isOutside = !contains(this.#region, visible);
+    const wait = isOutside ? Math.max(0, this.#askedAt + HURRY - performance.now()) : REST;
+    if (isOutside && this.#timer?.isHurried) return;
+    clearTimeout(this.#timer?.id);
+    const id = setTimeout(() => {
+      this.#timer = undefined;
+      this.#ask(visibleRegion(this.#view, this.#stage, this.#shape));
+    }, wait);
+    this.#timer = { id, isHurried: isOutside };
+  }
+
+  #ask(visible) {
+    const { x, y, w, h } = this.#asked;
+    if (x === visible.x && y === visible.y && w === visible.w && h === visible.h) return;
+    this.#keepPicture();
+    // Sent even if nothing seems to change: only the Mac knows whether it can be sharper.
+    if (!this.onAsk(visible)) return;
+    this.#asked = visible;
+    this.#askedAt = performance.now();
+  }
+
+  /** Copies the newest picture to the layer underneath, before the video moves elsewhere. */
+  #keepPicture() {
+    const { videoWidth, videoHeight } = this.video;
+    if (!videoWidth || !this.#regions.has(`${videoWidth}x${videoHeight}`)) return;
+    const { backdrop } = this;
+    const height = Math.round(1920 / this.#shape);
+    if (backdrop.width !== 1920 || backdrop.height !== height) {
+      backdrop.width = 1920;
+      backdrop.height = height;
+    }
+    const { x, y, w, h } = this.#region;
+    backdrop.getContext("2d").drawImage(this.video, x * 1920, y * height, w * 1920, h * height);
+  }
+}
+
+/** Keeps the page inside the part of the window that the iPhone keyboard leaves free. */
+export function followKeyboard(root) {
+  const area = window.visualViewport;
+  if (!area) return;
+  const update = () => {
+    root.style.setProperty("--top", `${area.offsetTop}px`);
+    root.style.setProperty("--height", `${area.height}px`);
+    root.classList.toggle("keyboard", window.innerHeight - area.height > 120);
+  };
+  area.addEventListener("resize", update);
+  area.addEventListener("scroll", update);
+  update();
+}

@@ -72,7 +72,9 @@ export function connect({ key, onStream, onMessage, onEnd }) {
     }
   });
   const send = (message) => {
-    if (control.readyState === "open") control.send(JSON.stringify({ v: 1, ...message }));
+    if (control.readyState !== "open") return false;
+    control.send(JSON.stringify({ v: 1, ...message }));
+    return true;
   };
 
   pc.addEventListener("track", (event) => onStream(event.streams[0] ?? new MediaStream([event.track])));

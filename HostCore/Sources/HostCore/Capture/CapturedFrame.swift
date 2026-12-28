@@ -14,10 +14,13 @@ public struct PixelSize: Equatable, Sendable {
 public struct CaptureQuality: Equatable, Sendable {
     public var maxLongSide: Int
     public var fps: Int
+    /// The part the phone shows. Capture takes in a little more around it.
+    public var region: CaptureRegion
 
-    public init(maxLongSide: Int = 1920, fps: Int = 60) {
+    public init(maxLongSide: Int = 1920, fps: Int = 60, region: CaptureRegion = .full) {
         self.maxLongSide = maxLongSide
         self.fps = fps
+        self.region = region
     }
 }
 
@@ -25,9 +28,20 @@ public struct CaptureQuality: Equatable, Sendable {
 public struct CapturedFrame: @unchecked Sendable {
     public let pixelBuffer: CVPixelBuffer
     public let timestamp: CMTime
+    /// The part of the display this picture shows.
+    public let region: CaptureRegion
+    /// Width divided by height of the whole display.
+    public let displayShape: Double
 
-    public init(pixelBuffer: CVPixelBuffer, timestamp: CMTime) {
+    public init(
+        pixelBuffer: CVPixelBuffer, timestamp: CMTime, region: CaptureRegion = .full,
+        displayShape: Double? = nil
+    ) {
         self.pixelBuffer = pixelBuffer
         self.timestamp = timestamp
+        self.region = region
+        self.displayShape =
+            displayShape
+            ?? Double(CVPixelBufferGetWidth(pixelBuffer)) / Double(CVPixelBufferGetHeight(pixelBuffer))
     }
 }

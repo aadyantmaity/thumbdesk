@@ -10,7 +10,10 @@ export class Panel {
   #isTesting = false;
   #connection;
 
-  constructor() {
+  #onTest;
+
+  constructor({ onTest }) {
+    this.#onTest = onTest;
     $("stats-toggle").onclick = () => this.#setOpen($("panel").hidden);
     $("test").onclick = () =>
       this.#run(async (test) => {
@@ -67,11 +70,13 @@ export class Panel {
     this.#isTesting = true;
     $("test").disabled = $("compare").disabled = true;
     this.#say("Starting the test…");
+    this.#onTest(true);
     try {
       this.#say(await work(this.#connection.test));
     } catch {
       this.#say("The test did not finish. Keep this page open and try again.");
     }
+    this.#onTest(false);
     this.#isTesting = false;
     $("test").disabled = $("compare").disabled = false;
   }

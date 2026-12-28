@@ -1,5 +1,6 @@
 import CoreMedia
 import ScreenCaptureKit
+import os
 
 /// One ScreenCaptureKit stream, used once. It reports what happens and makes no decisions.
 @MainActor
@@ -17,7 +18,10 @@ final class StreamSession: NSObject, CaptureSession {
     private var wantedQuality = CaptureQuality()
     private var appliedQuality = CaptureQuality()
     private var isUpdatingQuality = false
-    private var pixels = PixelSize(width: 0, height: 0)
+    private var points = CGSize.zero
+    private var scale = 1.0
+    private let regions = RegionTable()
+    private let displayShape = OSAllocatedUnfairLock(initialState: 1.0)
 
     init(
         display: CGDirectDisplayID, queue: DispatchQueue,
@@ -75,16 +79,22 @@ final class StreamSession: NSObject, CaptureSession {
                 // If this fails, the old size stays, which is no reason to end the stream.
                 let quality = wantedQuality
                 appliedQuality = quality
-                if let size = pixels.scaledForCapture(maxLongSide: quality.maxLongSide),
-                    let stream, !isStopped,
+                if let plan = plan(for: quality), let stream,
                     (try? await stream.updateConfiguration(
-                        Self.configuration(for: size, fps: quality.fps))) != nil
+                        Self.configuration(for: plan, fps: quality.fps))) != nil
                 {
-                    if !isStopped { onEvent(.resized(size)) }
+                    if !isStopped { onEvent(.resized(plan.size)) }
                 }
             }
             isUpdatingQuality = false
         }
+    }
+
+    /// Also claims the size, so call it only for a plan that is about to be used.
+    private func plan(for quality: CaptureQuality) -> CapturePlan? {
+        guard var plan = CapturePlan(points: points, scale: scale, quality: quality) else { return nil }
+        plan.size = regions.claim(plan.size, for: plan.region)
+        return plan
     }
 
     /// Runs one update at a time. Changes made during an update, or during the start, are applied after it.
@@ -112,10 +122,9 @@ final class StreamSession: NSObject, CaptureSession {
         }
     }
 
-    /// `pixels` is the size of the display in real pixels.
     private func makeFilter(
         excluding ids: [CGWindowID]
-    ) async throws -> (filter: SCContentFilter, pixels: PixelSize, foundAll: Bool) {
+    ) async throws -> (filter: SCContentFilter, foundAll: Bool) {
         let ids = Set(ids)
         // Includes off-screen windows, so one that is just opening can be left out.
         let content = try await SCShareableContent.excludingDesktopWindows(
@@ -124,30 +133,27 @@ final class StreamSession: NSObject, CaptureSession {
         else { throw StreamFailure.other }
         let windows = content.windows.filter { ids.contains($0.windowID) }
         let filter = SCContentFilter(display: source, excludingWindows: windows)
-        // The filter reports points. The scale turns them into real pixels.
-        let scale = CGFloat(filter.pointPixelScale)
-        let pixels = PixelSize(
-            width: Int((filter.contentRect.width * scale).rounded()),
-            height: Int((filter.contentRect.height * scale).rounded()))
-        return (filter, pixels, windows.count == ids.count)
+        return (filter, windows.count == ids.count)
     }
 
     private func open() async throws -> PixelSize {
         let wanted = wantedExclusions
-        let (filter, pixels, foundAll) = try await makeFilter(excluding: wanted)
+        let (filter, foundAll) = try await makeFilter(excluding: wanted)
         if foundAll { appliedExclusions = wanted }
         let quality = wantedQuality
-        guard !isStopped, let size = pixels.scaledForCapture(maxLongSide: quality.maxLongSide)
-        else { throw StreamFailure.other }
-        self.pixels = pixels
+        let points = filter.contentRect.size
+        self.points = points
+        scale = Double(filter.pointPixelScale)
+        guard !isStopped, let plan = plan(for: quality) else { throw StreamFailure.other }
+        displayShape.withLock { $0 = points.width / points.height }
         appliedQuality = quality
 
         let stream = SCStream(
-            filter: filter, configuration: Self.configuration(for: size, fps: quality.fps), delegate: self)
+            filter: filter, configuration: Self.configuration(for: plan, fps: quality.fps), delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         self.stream = stream
         try await stream.startCapture()
-        return size
+        return plan.size
     }
 
     private func close() async {
@@ -156,10 +162,11 @@ final class StreamSession: NSObject, CaptureSession {
         stream = nil
     }
 
-    static func configuration(for size: PixelSize, fps: Int) -> SCStreamConfiguration {
+    static func configuration(for plan: CapturePlan, fps: Int) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
-        configuration.width = size.width
-        configuration.height = size.height
+        configuration.sourceRect = plan.source
+        configuration.width = plan.size.width
+        configuration.height = plan.size.height
         configuration.captureResolution = .best
         // The size already has the right shape to within a pixel. Filling it avoids a thin bar.
         configuration.preservesAspectRatio = false
@@ -185,9 +192,12 @@ extension StreamSession: SCStreamOutput, SCStreamDelegate {
         guard type == .screen, sampleBuffer.isValid, sampleBuffer.isCompleteFrame,
             let pixelBuffer = sampleBuffer.imageBuffer
         else { return }
+        let size = PixelSize(
+            width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
         onFrame(
             CapturedFrame(
-                pixelBuffer: pixelBuffer, timestamp: sampleBuffer.presentationTimeStamp))
+                pixelBuffer: pixelBuffer, timestamp: sampleBuffer.presentationTimeStamp,
+                region: regions.region(for: size), displayShape: displayShape.withLock { $0 }))
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {

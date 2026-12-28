@@ -1,3 +1,4 @@
+import CoreVideo
 import Foundation
 
 /// Picture settings the speed test can compare.
@@ -25,6 +26,8 @@ enum PhoneMessage: Equatable {
     /// Show or hide the moving test page.
     case test(isOn: Bool)
     case tune(StreamSettings)
+    /// The part of the display the phone shows now.
+    case view(CaptureRegion)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
     case result(SpeedResult)
 
@@ -54,6 +57,13 @@ enum PhoneMessage: Equatable {
                 (1...50).contains(body.mbps)
             else { throw Refused() }
             self = .tune(StreamSettings(size: body.size, fps: body.fps, mbps: body.mbps))
+        case "view":
+            let body = try decoder.decode(View.self, from: data)
+            // A little slack, because the phone rounds.
+            guard (0...1).contains(body.x), (0...1).contains(body.y), (0.01...1).contains(body.w),
+                (0.01...1).contains(body.h), body.x + body.w <= 1.001, body.y + body.h <= 1.001
+            else { throw Refused() }
+            self = .view(CaptureRegion(x: body.x, y: body.y, width: body.w, height: body.h))
         case "result":
             let body = try decoder.decode(SpeedResult.self, from: data)
             // The label goes into the log, so it must not be able to hold anything else.
@@ -71,6 +81,7 @@ enum PhoneMessage: Equatable {
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
     private struct Test: Decodable { var on: Bool }
+    private struct View: Decodable { var x, y, w, h: Double }
     private struct Tune: Decodable { var size, fps, mbps: Int }
 }
 
@@ -86,6 +97,28 @@ public struct MarkerPosition: Equatable, Sendable {
 
     var message: Data {
         Data(#"{"v":1,"t":"marker","x":\#(x),"y":\#(y)}"#.utf8)
+    }
+}
+
+/// Says which part of the display every picture of this size shows.
+struct PictureInfo: Equatable {
+    var size: PixelSize
+    var region: CaptureRegion
+    var displayShape: Double
+
+    init(_ frame: CapturedFrame) {
+        size = PixelSize(
+            width: CVPixelBufferGetWidth(frame.pixelBuffer),
+            height: CVPixelBufferGetHeight(frame.pixelBuffer))
+        region = frame.region
+        displayShape = frame.displayShape
+    }
+
+    var message: Data {
+        Data(
+            (#"{"v":1,"t":"picture","width":\#(size.width),"height":\#(size.height),"#
+                + #""x":\#(region.x),"y":\#(region.y),"w":\#(region.width),"h":\#(region.height),"#
+                + #""shape":\#(displayShape)}"#).utf8)
     }
 }
 

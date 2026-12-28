@@ -38,8 +38,8 @@ export class SpeedTest {
   #canvas = document.createElement("canvas");
   #pen;
 
-  constructor({ pc, video, send }) {
-    Object.assign(this, { pc, video, send });
+  constructor({ pc, video, send, regionOf }) {
+    Object.assign(this, { pc, video, send, regionOf });
     this.#canvas.width = this.#canvas.height = 1;
     this.#pen = this.#canvas.getContext("2d", { willReadFrequently: true });
   }
@@ -119,7 +119,11 @@ export class SpeedTest {
     });
   }
 
-  #colorAt({ x, y }) {
+  #colorAt(marker) {
+    // The marker is somewhere on the whole display. The video may show only a part of it.
+    const region = this.regionOf();
+    const x = (marker.x - region.x) / region.w;
+    const y = (marker.y - region.y) / region.h;
     const { videoWidth: width, videoHeight: height } = this.video;
     this.#pen.drawImage(this.video, x * width - 4, y * height - 4, 8, 8, 0, 0, 1, 1);
     return this.#pen.getImageData(0, 0, 1, 1).data;

@@ -111,6 +111,7 @@ public final class PhoneHost {
             log.notice(
                 "Settings: \(settings.size) wide, \(settings.fps) fps, \(settings.mbps) Mbps")
             use(settings)
+        case .view(let region): capturer.quality.region = region
         case .result(let result):
             log.notice(
                 "Result: \(result.label, privacy: .public): delay \(result.middle, format: .fixed(precision: 0)) ms, worst \(result.worst, format: .fixed(precision: 0)), missed \(result.missed), \(result.fps, format: .fixed(precision: 1)) fps, \(result.mbps, format: .fixed(precision: 1)) Mbps, rtt \(result.rtt, format: .fixed(precision: 0)), dropped \(result.dropped)")

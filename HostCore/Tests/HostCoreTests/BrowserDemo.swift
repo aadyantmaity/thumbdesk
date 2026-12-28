@@ -1,3 +1,4 @@
+import Accelerate
 import CoreMedia
 import CoreText
 import Foundation
@@ -18,6 +19,8 @@ import os
 struct BrowserDemo {
     nonisolated static let linkFile = ProcessInfo.processInfo.environment["THUMBDESK_DEMO"]
 
+    nonisolated static let showsZoom =
+        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "zoom"
     nonisolated static let textJumps =
         ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "jump"
     nonisolated static let showsText =
@@ -98,6 +101,12 @@ private final class Painter: CaptureSession {
         task = Task.detached { [size, onFrame] in
             var number = 0
             while !Task.isCancelled {
+                if BrowserDemo.showsZoom {
+                    if number % 60 == 0 || wanted.withLock({ $0.changed }) { onFrame(paintDisplay()) }
+                    number += 1
+                    try? await Task.sleep(for: .microseconds(16_000))
+                    continue
+                }
                 if BrowserDemo.showsText {
                     if number % 720 >= 240 || number % 60 == 0 || marker.withLock({ $0 }) != nil { onFrame(paintText(number, size)) }
                 } else if number / 480 % 2 == 0 {
@@ -111,7 +120,59 @@ private final class Painter: CaptureSession {
 
     func stop() { task?.cancel() }
     func exclude(_ windows: [CGWindowID]) {}
-    func use(_ quality: CaptureQuality) {}
+    func use(_ quality: CaptureQuality) {
+        wanted.withLock { $0 = (quality, true) }
+    }
+}
+
+/// With THUMBDESK_DEMO_TEXT=zoom: a still display of 2940 x 1912 pixels that follows the phone's zoom.
+private let wanted = OSAllocatedUnfairLock(initialState: (quality: CaptureQuality(), changed: true))
+private let regions = RegionTable()
+
+private let display: Data = {
+    let width = 2940, height = 1912
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+    context.setFillColor(gray: 0.95, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let attributes = [
+        kCTFontAttributeName: CTFontCreateWithName("Helvetica" as CFString, 26, nil),
+        kCTForegroundColorAttributeName: CGColor(gray: 0.1, alpha: 1),
+    ] as CFDictionary
+    for row in 0..<47 {
+        for column in 0..<10 {
+            let string = CFAttributedStringCreate(nil, "r\(row) c\(column) normal-size text" as CFString, attributes)!
+            context.textPosition = CGPoint(x: 10 + column * 294, y: height - 40 * (row + 1))
+            CTLineDraw(CTLineCreateWithAttributedString(string), context)
+        }
+    }
+    return Data(bytes: context.data!, count: width * height)
+}()
+
+private func paintDisplay() -> CapturedFrame {
+    let quality = wanted.withLock { value in
+        value.changed = false
+        return value.quality
+    }
+    var plan = CapturePlan(points: CGSize(width: 1470, height: 956), scale: 2, quality: quality)!
+    plan.size = regions.claim(plan.size, for: plan.region)
+    let frame = makePicture(plan.size) { base, row in
+        display.withUnsafeBytes { bytes in
+            let start = Int(plan.source.minY * 2) * 2940 + Int(plan.source.minX * 2)
+            var from = vImage_Buffer(
+                data: UnsafeMutableRawPointer(mutating: bytes.baseAddress! + start),
+                height: vImagePixelCount(plan.source.height * 2), width: vImagePixelCount(plan.source.width * 2),
+                rowBytes: 2940)
+            var to = vImage_Buffer(
+                data: base, height: vImagePixelCount(plan.size.height),
+                width: vImagePixelCount(plan.size.width), rowBytes: row)
+            vImageScale_Planar8(&from, &to, nil, vImage_Flags(kvImageNoFlags))
+        }
+    }
+    return CapturedFrame(
+        pixelBuffer: frame.pixelBuffer, timestamp: frame.timestamp, region: plan.region,
+        displayShape: 1470.0 / 956)
 }
 
 /// Light text on dark gray, like a terminal, three screens long.

@@ -32,6 +32,8 @@ final class PeerSession: NSObject {
     private var connection: RTCPeerConnection?
     private var deadline: Task<Void, Never>?
     private var control: RTCDataChannel?
+    private var pictures: Task<Void, Never>?
+    private var picture: PictureInfo?
     private var messageLimit = RateLimit(perSecond: 200)
     private var settings: StreamSettings
     private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double)?
@@ -44,7 +46,12 @@ final class PeerSession: NSObject {
         self.onEvent = onEvent
         let source = Self.factory.videoSource(forScreenCast: true)
         track = Self.factory.videoTrack(with: source, trackId: "screen")
-        sender = FrameSender(frames: frames, source: source)
+        let changes = AsyncStream.makeStream(of: PictureInfo.self)
+        sender = FrameSender(frames: frames, source: source) { changes.continuation.yield($0) }
+        super.init()
+        pictures = Task { [weak self] in
+            for await info in changes.stream { self?.announce(info) }
+        }
     }
 
     func answer(_ offer: String) async throws -> String {
@@ -86,6 +93,7 @@ final class PeerSession: NSObject {
     func close() {
         deadline?.cancel()
         sender.stop()
+        pictures?.cancel()
         control?.delegate = nil
         control = nil
         connection?.delegate = nil
@@ -153,6 +161,17 @@ final class PeerSession: NSObject {
         }
         control = channel
         channel.delegate = self
+        becameReady()
+    }
+
+    fileprivate func becameReady() {
+        if let picture { send(picture.message) }
+    }
+
+    /// Tells the phone which part of the display the next pictures show.
+    private func announce(_ info: PictureInfo) {
+        picture = info
+        send(info.message)
     }
 
     private func applySettings() {
@@ -225,7 +244,10 @@ extension PeerSession: RTCPeerConnectionDelegate {
 }
 
 extension PeerSession: RTCDataChannelDelegate {
-    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        guard dataChannel.readyState == .open else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.becameReady() } }
+    }
 
     nonisolated func dataChannel(
         _ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer

@@ -1,0 +1,93 @@
+/**
+ * Where the Mac's display appears on the phone. No page elements here, only numbers.
+ *
+ * - A "display" position goes from 0 to 1 across and down the whole shared display.
+ * - A "stage" position is in points from the top left of the area that shows the display.
+ * - A view is `zoom` (1 shows everything) and the display position `x`, `y` in the middle of the stage.
+ */
+export const MAX_ZOOM = 8;
+export const WHOLE = Object.freeze({ zoom: 1, x: 0.5, y: 0.5 });
+
+const limit = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/** Size of the display at zoom 1. `shape` is its width divided by its height. */
+export function fit(stage, shape) {
+  const width = Math.min(stage.width, stage.height * shape);
+  return { width, height: width / shape };
+}
+
+function sizeOf(view, stage, shape) {
+  const { width, height } = fit(stage, shape);
+  return { width: width * view.zoom, height: height * view.zoom };
+}
+
+/** Keeps the display on the stage: centered if it is smaller, without gaps if it is larger. */
+export function keepInside(view, stage, shape) {
+  const zoom = limit(view.zoom, 1, MAX_ZOOM);
+  const size = sizeOf({ zoom }, stage, shape);
+  const along = (middle, room, length) => {
+    if (length <= room) return 0.5;
+    const half = room / length / 2;
+    return limit(middle, half, 1 - half);
+  };
+  return {
+    zoom,
+    x: along(view.x, stage.width, size.width),
+    y: along(view.y, stage.height, size.height),
+  };
+}
+
+export function toDisplay(point, view, stage, shape) {
+  const size = sizeOf(view, stage, shape);
+  return {
+    x: view.x + (point.x - stage.width / 2) / size.width,
+    y: view.y + (point.y - stage.height / 2) / size.height,
+  };
+}
+
+export function toStage(position, view, stage, shape) {
+  const size = sizeOf(view, stage, shape);
+  return {
+    x: stage.width / 2 + (position.x - view.x) * size.width,
+    y: stage.height / 2 + (position.y - view.y) * size.height,
+  };
+}
+
+/** Zooms by `factor`, so that what was under `from` ends up under `to`. A factor of 1 only drags. */
+export function move(view, { from, to, factor }, stage, shape) {
+  const held = toDisplay(from, view, stage, shape);
+  const zoom = limit(view.zoom * factor, 1, MAX_ZOOM);
+  const size = sizeOf({ zoom }, stage, shape);
+  const next = {
+    zoom,
+    x: held.x - (to.x - stage.width / 2) / size.width,
+    y: held.y - (to.y - stage.height / 2) / size.height,
+  };
+  return keepInside(next, stage, shape);
+}
+
+/** After turning the phone, keeps the same middle, and text the same size. */
+export function changeStage(view, before, after, shape) {
+  if (view.zoom === 1) return WHOLE;
+  const zoom = (view.zoom * fit(before, shape).width) / fit(after, shape).width;
+  return keepInside({ ...view, zoom }, after, shape);
+}
+
+/** The part of the display on the stage, as a region: `x`, `y`, `w`, `h` from 0 to 1. */
+export function visibleRegion(view, stage, shape) {
+  const start = toDisplay({ x: 0, y: 0 }, view, stage, shape);
+  const end = toDisplay({ x: stage.width, y: stage.height }, view, stage, shape);
+  const x = limit(start.x, 0, 1);
+  const y = limit(start.y, 0, 1);
+  return { x, y, w: limit(end.x, 0, 1) - x, h: limit(end.y, 0, 1) - y };
+}
+
+export function contains(outer, inner) {
+  const slack = 0.001;
+  return (
+    inner.x >= outer.x - slack &&
+    inner.y >= outer.y - slack &&
+    inner.x + inner.w <= outer.x + outer.w + slack &&
+    inner.y + inner.h <= outer.y + outer.h + slack
+  );
+}

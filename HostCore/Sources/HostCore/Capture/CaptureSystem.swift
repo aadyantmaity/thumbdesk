@@ -13,7 +13,7 @@ protocol CaptureSession: AnyObject {
     func stop()
     /// Leaves these windows out of the picture. May be called before or after `start()`.
     func exclude(_ windows: [CGWindowID])
-    /// Changes the size and frame rate. May be called before or after `start()`.
+    /// Changes the size, frame rate and region. May be called before or after `start()`.
     func use(_ quality: CaptureQuality)
 }
 

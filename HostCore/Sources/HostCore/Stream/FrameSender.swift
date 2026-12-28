@@ -17,12 +17,19 @@ final class FrameSender: @unchecked Sendable {
     private var handler: LatestFrame.HandlerID?
     private var lastSent: Int64 = 0
     private var hurryUntil: Int64 = 0
+    private var lastInfo: PictureInfo?
+    /// Called just before the first picture of a new size or region.
+    private let onChange: @Sendable (PictureInfo) -> Void
 
     static let hurryInterval: Int64 = 100_000_000
     static let idleInterval: Int64 = 1_000_000_000
     static let hurryTime: Int64 = 3_000_000_000
 
-    init(frames: LatestFrame, source: RTCVideoSource) {
+    init(
+        frames: LatestFrame, source: RTCVideoSource,
+        onChange: @escaping @Sendable (PictureInfo) -> Void
+    ) {
+        self.onChange = onChange
         self.frames = frames
         self.source = source
         capturer = RTCVideoCapturer(delegate: source)
@@ -80,6 +87,11 @@ final class FrameSender: @unchecked Sendable {
 
     private func send() {
         guard handler != nil, let frame = frames.current else { return }
+        let info = PictureInfo(frame)
+        if info != lastInfo {
+            lastInfo = info
+            onChange(info)
+        }
         // Times must always increase, also when a picture is sent twice.
         let time = max(Self.now(), lastSent + 1_000_000)
         lastSent = time
