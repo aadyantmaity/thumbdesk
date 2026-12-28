@@ -57,7 +57,9 @@ struct RequestHandler: Sendable {
             request.headers["content-type"]?.hasPrefix("application/json") == true
         else { throw RequestError.foreign }
         let address = request.sender
-        guard !limit.isBlocked(address) else { throw RequestError.tooMany }
+        guard limit.begin(address) else { throw RequestError.tooMany }
+        var isWrong = false
+        defer { if !isWrong { limit.takeBack(address) } }
         guard request.body.count <= HTTPReader.maxBody else { throw RequestError.tooLarge }
         let body = request.body
         do {
@@ -79,7 +81,7 @@ struct RequestHandler: Sendable {
             }
             return try JSONEncoder().encode(result)
         } catch let error as RequestError where error == .wrongKey || error == .wrongCode {
-            limit.recordFailure(address)
+            isWrong = true
             throw error
         }
     }

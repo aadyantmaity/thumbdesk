@@ -19,6 +19,11 @@ targets:
       - path: Web
         type: folder
         buildPhase: resources
+      # Their licenses ask for a copy with every app.
+      - path: THIRD_PARTY.md
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
     dependencies:
       - package: HostCore
     settings:
@@ -34,6 +39,12 @@ targets:
         # Accessibility control does not work in a sandboxed app.
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Release:
+          # Otherwise any program could attach to Thumbdesk and use its permissions.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          # Apple asks for a signed time before it notarizes.
+          OTHER_CODE_SIGN_FLAGS: --timestamp
 schemes:
   Thumbdesk:
     build:

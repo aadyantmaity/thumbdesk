@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import HostCore
 
@@ -78,17 +79,36 @@ struct RequestTests {
         #expect(try await send(body: offer(), from: "192.168.1.10").status == 200)
     }
 
+    /// One stranger must not use up the wrong tries that all share, or nobody could add a phone.
+    @MainActor @Test func guessesSentAtOnceDoNotGetPastTheLimit() async throws {
+        let guesses = OSAllocatedUnfairLock(initialState: 0)
+        let slow = PhoneAPI(
+            pair: { _, _ in
+                guesses.withLock { $0 += 1 }
+                try await Task.sleep(for: .milliseconds(100))
+                throw RequestError.wrongCode
+            }, offer: { _, _ in "" })
+        let code = Data(#"{"code":"0000","name":"x"}"#.utf8)
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<30 { group.addTask { _ = try? await send("POST", "/api/pair", body: code, api: slow) } }
+        }
+        #expect(guesses.withLock { $0 } == FailureLimit.allowed)
+        #expect(FailureLimit.allowed * 2 <= PairingDesk.maxWrongTries)
+    }
+
     @Test func theLimitEndsAndStaysSmall() {
         let limit = FailureLimit(), start = Date.now
-        for _ in 0..<20 { limit.recordFailure("a", now: start) }
-        #expect(limit.isBlocked("a", now: start + 299))
-        #expect(!limit.isBlocked("a", now: start + 301))
-        for number in 0..<2000 { limit.recordFailure("\(number)", now: start + 1) }
-        #expect(!limit.isBlocked("a", now: start + 2), "the oldest address is forgotten")
-        for _ in 0..<9 { limit.recordFailure("b", now: start) }
-        limit.recordSuccess("b")
-        limit.recordFailure("b", now: start)
-        #expect(!limit.isBlocked("b", now: start))
+        for _ in 0..<20 { _ = limit.begin("a", now: start) }
+        #expect(!limit.begin("a", now: start + 299))
+        for number in 0..<2000 { _ = limit.begin("\(number)", now: start + 1) }
+        #expect(limit.begin("a", now: start + 2), "the oldest address is forgotten")
+        for _ in 0..<FailureLimit.allowed { _ = limit.begin("b", now: start + 2) }
+        #expect(!limit.begin("b", now: start + 2))
+        #expect(limit.begin("b", now: start + 303))
+        for _ in 0..<20 {
+            #expect(limit.begin("c", now: start + 2))
+            limit.takeBack("c")
+        }
     }
 
     @Test func malformedRequestsAreRefused() async throws {

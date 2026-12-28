@@ -64,6 +64,7 @@ public final class PairingDesk {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " -'’."))
         let plain = String(String.UnicodeScalarView(name.unicodeScalars.filter(allowed.contains)))
             .trimmingCharacters(in: .whitespaces)
-        return plain.isEmpty ? "iPhone" : String(plain.prefix(30))
+        // One visible character can hold thousands of accents, so count the parts.
+        return plain.isEmpty ? "iPhone" : String(String.UnicodeScalarView(plain.unicodeScalars.prefix(30)))
     }
 }

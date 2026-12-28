@@ -26,6 +26,8 @@ private final class RawClient: @unchecked Sendable {
 
     deinit { Darwin.close(socket) }
 
+    func stopSending() { shutdown(socket, SHUT_WR) }
+
     @discardableResult func send(_ text: String) -> Bool { send(Data(text.utf8)) }
     @discardableResult func send(_ data: Data) -> Bool {
         data.withUnsafeBytes { Darwin.send(socket, $0.baseAddress, data.count, 0) == data.count }
@@ -178,6 +180,23 @@ struct HTTPServerTests {
             let (data, _) = try await URLSession(configuration: .ephemeral).data(from: url)
             #expect(data.count == 300_000)
         }
+    }
+
+    /// macOS then refuses to shut both directions, so the writing side has to be ended alone.
+    @Test func aReaderThatStopsHalfwayIsCutOff() async throws {
+        let server = try serve(28_767, HTTPServer.Limits(perSender: 1, time: .seconds(1))) { _ in
+            HTTPResponse(status: 200, body: Data(repeating: 65, count: 8_000_000))
+        }
+        defer { server.stop() }
+        let stuck = try #require(RawClient(port: 28_767))
+        stuck.send("GET / HTTP/1.1\r\nHost: a\r\n\r\n")
+        try await Task.sleep(for: .milliseconds(200))
+        stuck.stopSending()
+        try await Task.sleep(for: .seconds(2))
+        let next = try #require(RawClient(port: 28_767))
+        next.send("GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n")
+        #expect(await next.readToEnd(seconds: 3)?.hasPrefix("HTTP/1.1 200") == true, "the place was never free again")
+        withExtendedLifetime(stuck) {}
     }
 
     @Test func aStoppedServerLetsGoOfEveryone() async throws {

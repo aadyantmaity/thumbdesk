@@ -208,7 +208,10 @@ private final class Socket: Sendable {
 
     /// Wakes everyone who waits here. The number stays taken until the last user is gone, so it can
     /// never mean another connection by then.
-    func end() { shutdown(number, SHUT_RDWR) }
+    func end() {
+        // Fails if the sender has already finished, and would leave a waiting `send` asleep for good.
+        if shutdown(number, SHUT_RDWR) != 0 { shutdown(number, SHUT_WR) }
+    }
 
     private func wait(_ source: any DispatchSourceProtocol) async {
         await withCheckedContinuation { continuation in

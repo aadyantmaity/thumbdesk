@@ -25,6 +25,7 @@ struct PairingTests {
         desk.open(now: start)
         let right = try code()
         #expect(right.count == 4 && Int(right) != nil)
+        #expect(PairingDesk.cleaned("a" + String(repeating: "\u{301}", count: 8000)).unicodeScalars.count <= 30)
         #expect(try desk.submit(code: right, name: "iPad\n", now: start + 299) == "iPad")
         #expect(desk.stage == .added(name: "iPad"))
         expectRefused(right, at: start + 299)
