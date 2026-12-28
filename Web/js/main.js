@@ -172,9 +172,15 @@ function show(text, { button, onPress, asksCode = false } = {}) {
   notice.hidden = false;
 }
 
+/** The Mac said that it goes to sleep, and has not answered since. */
+let isAsleep = false;
+
 /** The connection is over. Brings it back if that can work, and says why if it does not. */
 function fail(reason) {
   leave();
+  // A sleeping Mac cannot be reached. That says less than what it told us.
+  if (reason === "asleep") isAsleep = true;
+  else if (isAsleep && (reason === "unreachable" || reason === "lost")) reason = "asleep";
   if (reason === "wrong-key") {
     // The Mac removed this phone.
     key = null;
@@ -243,6 +249,7 @@ function start() {
   connection = connect({
     key,
     onOpen() {
+      isAsleep = false;
       keeper.live();
       connection.send({ t: "mode", mode: quality });
     },

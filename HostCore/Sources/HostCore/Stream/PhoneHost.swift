@@ -55,8 +55,10 @@ public final class PhoneHost {
     @ObservationIgnored private var codeTimer: Task<Void, Never>?
     @ObservationIgnored private var isUpdatingAddresses = false
     @ObservationIgnored private var needsAddressUpdate = false
-    @ObservationIgnored private var session: PeerSession?
-    @ObservationIgnored private var choice = PictureChoice()
+    @ObservationIgnored private(set) var session: PeerSession?
+    /// Counts connection attempts and disconnects, so an attempt can tell that it is out of date.
+    @ObservationIgnored private var attempt = 0
+    @ObservationIgnored private(set) var choice = PictureChoice()
     @ObservationIgnored private var startRate = StartRate()
     /// The speed test compares fixed settings.
     @ObservationIgnored private var isComparing = false
@@ -113,9 +115,14 @@ public final class PhoneHost {
         }
     }
 
-    public func disconnect() { disconnect(.ended) }
+    public func disconnect() {
+        attempt += 1
+        disconnect(.ended)
+    }
 
     private func disconnect(_ reason: PeerSession.Goodbye) {
+        // An old connection that ends by itself must not stop the one that replaces it.
+        if reason != .ended { attempt += 1 }
         letGo()
         stopReporting()
         session?.close(reason)
@@ -123,6 +130,8 @@ public final class PhoneHost {
         phoneID = nil
         isPhoneConnected = false
         keepAwake.isPhoneWatching = false
+        // The preview must not stay as small as a weak connection made it.
+        choice = PictureChoice()
         endTest()
         capturer.stop(for: .phone)
     }
@@ -153,12 +162,21 @@ public final class PhoneHost {
     }
 
     /// Returns the new phone's key.
-    private func pair(code: String, name: String) throws -> String {
-        try phones.add(name: try pairing.submit(code: code, name: name))
+    func pair(code: String, name: String) throws -> String {
+        let name = try pairing.submit(code: code, name: name)
+        do {
+            return try phones.add(name: name)
+        } catch {
+            // Otherwise the Mac would say that the phone was added.
+            pairing.close()
+            throw error
+        }
     }
 
     /// A new phone replaces the old one only if it can be answered.
-    private func accept(key: String, offer: String) async throws -> String {
+    func accept(key: String, offer: String) async throws -> String {
+        // The phone forgets its key when it hears that the key is wrong.
+        guard phones.canBeRead else { throw RequestError.failed }
         guard let phone = phones.phone(withKey: key) else { throw RequestError.wrongKey }
         capturer.refreshPermission()
         guard !capturer.state.isMissingAccess else { throw RequestError.permission }
@@ -166,7 +184,10 @@ public final class PhoneHost {
             self?.handle(event, from: session)
         }
         do {
+            attempt += 1
+            let mine = attempt
             let answer = try await new.answer(offer)
+            guard mine == attempt else { throw RequestError.failed }
             // The phone may have been removed in the meantime.
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close(.replaced)
@@ -191,6 +212,8 @@ public final class PhoneHost {
         guard session === self.session else { return }
         switch event {
         case .connected:
+            // Also comes after a short break.
+            guard !isPhoneConnected else { return }
             isPhoneConnected = true
             keepAwake.isPhoneWatching = true
             // Nobody is about to enter the code any more.
@@ -200,7 +223,7 @@ public final class PhoneHost {
             Task { await logEncoder(of: session) }
             Task { await logNumbers(of: session) }
         case .message(let message): handle(message, from: session)
-        case .ended: disconnect()
+        case .ended: disconnect(.ended)
         }
     }
 
@@ -234,7 +257,7 @@ public final class PhoneHost {
             else { return }
             desktop.activate(app)
         case .display(let id):
-            guard isPhoneConnected else { return }
+            guard isPhoneConnected, id != capturer.displays.current else { return }
             // A drag must not end on another display.
             mouse.release()
             guard capturer.show(display: id) else { return }

@@ -53,6 +53,8 @@ export function connect({ key, onStream, onOpen, onMessage, onEnd }) {
   };
 
   control.addEventListener("message", (event) => {
+    // Browsers still deliver what arrived before the end.
+    if (isOver) return;
     try {
       const message = JSON.parse(event.data);
       if (message.v !== 1) return;

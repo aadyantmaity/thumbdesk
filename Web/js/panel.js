@@ -9,6 +9,7 @@ export class Panel {
   #last;
   #isTesting = false;
   #connection;
+  #giveUp = () => {};
 
   #onTest;
 
@@ -37,6 +38,7 @@ export class Panel {
   /** `connection` has `pc` and `test`, or is null when there is none. */
   use(connection) {
     this.#connection = connection;
+    if (!connection) this.#giveUp();
     this.#last = null;
   }
 
@@ -68,7 +70,8 @@ export class Panel {
     this.#say("Starting the test…");
     this.#onTest(true);
     try {
-      this.#say(await work(this.#connection.test));
+      const isGone = new Promise((_, reject) => (this.#giveUp = reject));
+      this.#say(await Promise.race([work(this.#connection.test), isGone]));
     } catch {
       this.#say("The test did not finish. Keep this page open and try again.");
     }

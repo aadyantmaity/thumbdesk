@@ -1,4 +1,3 @@
-import FlyingFox
 import Foundation
 
 /// Why the Mac turned a phone away. The page turns these into plain sentences.
@@ -6,14 +5,14 @@ enum RequestError: String, Error {
     case malformed, tooLarge = "too-large", wrongKey = "wrong-key", wrongCode = "wrong-code"
     case tooMany = "too-many", foreign, permission, failed
 
-    var status: HTTPStatusCode {
+    var status: Int {
         switch self {
-        case .malformed: .badRequest
-        case .tooLarge: .payloadTooLarge
-        case .wrongKey, .wrongCode, .foreign: .forbidden
-        case .tooMany: .tooManyRequests
-        case .permission: .serviceUnavailable
-        case .failed: .internalServerError
+        case .malformed: 400
+        case .tooLarge: 413
+        case .wrongKey, .wrongCode, .foreign: 403
+        case .tooMany: 429
+        case .permission: 503
+        case .failed: 500
         }
     }
 }
@@ -27,9 +26,7 @@ struct PhoneAPI: Sendable {
 }
 
 /// Answers every web request on one address. Nothing here logs a request, because they contain keys.
-struct RequestHandler: HTTPHandler {
-    static let maxBody = 64 * 1024
-
+struct RequestHandler: Sendable {
     var page: WebPage
     /// The only name this server answers to, such as `192.168.1.5:8765`. Another website that
     /// points its own name at this Mac sends that name, and is refused.
@@ -40,28 +37,29 @@ struct RequestHandler: HTTPHandler {
     private struct Pair: Decodable { var code, name: String }
     private struct Offer: Decodable { var key, sdp: String }
 
-    func handleRequest(_ request: HTTPRequest) async -> HTTPResponse {
-        guard request.headers[.host] == host else { return refuse(.foreign) }
+    func handle(_ request: HTTPRequest) async -> HTTPResponse {
+        guard request.headers["host"] == host else { return refuse(.foreign) }
         if request.path.hasPrefix("/api/") {
             do {
-                return respond(.ok, type: "application/json", body: try await callAPI(request))
+                return respond(200, type: "application/json", body: try await callAPI(request))
             } catch {
                 return refuse(error as? RequestError ?? .failed)
             }
         }
-        guard request.method == .GET else { return respond(.methodNotAllowed) }
-        guard let file = page.files[request.path] else { return respond(.notFound) }
-        return respond(.ok, type: file.type, body: file.data)
+        guard request.method == "GET" else { return respond(405) }
+        guard let file = page.files[request.path] else { return respond(404) }
+        return respond(200, type: file.type, body: file.data)
     }
 
     private func callAPI(_ request: HTTPRequest) async throws -> Data {
         // Browsers always state the origin here, and pages can not change it.
-        guard request.method == .POST, request.headers[HTTPHeader("Origin")] == "http://\(host)",
-            request.headers[.contentType]?.hasPrefix("application/json") == true
+        guard request.method == "POST", request.headers["origin"] == "http://\(host)",
+            request.headers["content-type"]?.hasPrefix("application/json") == true
         else { throw RequestError.foreign }
-        let address = Self.address(of: request)
+        let address = request.sender
         guard !limit.isBlocked(address) else { throw RequestError.tooMany }
-        let body = try await body(of: request)
+        guard request.body.count <= HTTPReader.maxBody else { throw RequestError.tooLarge }
+        let body = request.body
         do {
             let result: any Encodable
             switch request.path {
@@ -86,29 +84,11 @@ struct RequestHandler: HTTPHandler {
         }
     }
 
-    private static func address(of request: HTTPRequest) -> String {
-        switch request.remoteAddress {
-        case .ip4(let ip, _), .ip6(let ip, _): ip
-        default: "unknown"
-        }
-    }
-
     private func read<Value: Decodable>(_ body: Data) throws -> Value {
         guard let value = try? JSONDecoder().decode(Value.self, from: body) else {
             throw RequestError.malformed
         }
         return value
-    }
-
-    private func body(of request: HTTPRequest) async throws -> Data {
-        if let count = request.bodySequence.count, count > Self.maxBody { throw RequestError.tooLarge }
-        var body = Data()
-        // The stated length can be missing, so also count what arrives.
-        for try await part in request.bodySequence {
-            body.append(part)
-            if body.count > Self.maxBody { throw RequestError.tooLarge }
-        }
-        return body
     }
 
     private func refuse(_ error: RequestError) -> HTTPResponse {
@@ -118,16 +98,16 @@ struct RequestHandler: HTTPHandler {
     }
 
     private func respond(
-        _ status: HTTPStatusCode, type: String = "text/plain", body: Data = Data()
+        _ status: Int, type: String = "text/plain", body: Data = Data()
     ) -> HTTPResponse {
         HTTPResponse(
-            statusCode: status,
+            status: status,
             headers: [
-                .contentType: type,
-                HTTPHeader("Cache-Control"): "no-store",
-                HTTPHeader("Referrer-Policy"): "no-referrer",
-                HTTPHeader("X-Content-Type-Options"): "nosniff",
-                HTTPHeader("Content-Security-Policy"):
+                "Content-Type": type,
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy":
                     "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; "
                     + "media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'; "
                     + "frame-ancestors 'none'",

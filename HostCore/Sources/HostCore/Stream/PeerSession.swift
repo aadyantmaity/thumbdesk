@@ -176,8 +176,8 @@ final class PeerSession: NSObject {
         control.sendData(RTCDataBuffer(data: message, isBinary: false))
     }
 
-    fileprivate func received(_ data: Data) {
-        guard connection != nil, messageLimit.allows(), let message = try? PhoneMessage(data)
+    fileprivate func received(_ data: Data, on channel: RTCDataChannel) {
+        guard connection != nil, channel === control, messageLimit.allows(), let message = try? PhoneMessage(data)
         else { return }
         onEvent(self, .message(message))
     }
@@ -263,7 +263,8 @@ extension PeerSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(
         _ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState
     ) {
-        Task { @MainActor in changed(to: newState) }
+        // The main queue keeps the order. A late "disconnected" would end a good connection.
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.changed(to: newState) } }
     }
 
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCSignalingState) {}
@@ -275,6 +276,8 @@ extension PeerSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        // At once: a message that arrives before there is a delegate is lost.
+        dataChannel.delegate = self
         // The main queue, unlike separate tasks, promises to keep the order.
         DispatchQueue.main.async { MainActor.assumeIsolated { self.opened(dataChannel) } }
     }
@@ -290,6 +293,6 @@ extension PeerSession: RTCDataChannelDelegate {
         _ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer
     ) {
         let data = buffer.data
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.received(data) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.received(data, on: dataChannel) } }
     }
 }

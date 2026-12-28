@@ -108,7 +108,7 @@ export class Menu {
       button.textContent = name;
       button.setAttribute("aria-pressed", String(id === current));
       button.onclick = () => {
-        this.send({ t: "display", id });
+        if (id !== current) this.send({ t: "display", id });
         this.close();
       };
       return button;

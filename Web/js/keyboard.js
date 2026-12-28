@@ -22,6 +22,7 @@ export class Keyboard {
   #text = "";
   #isComposing = false;
   #field;
+  #repeat;
 
   constructor({ field, keys, send, onBlocked, onChange }) {
     Object.assign(this, { field, keys, send, onBlocked, onChange });
@@ -83,6 +84,7 @@ export class Keyboard {
     if (isOpen === this.isOpen) return;
     this.keys.hidden = !isOpen;
     if (!isOpen) {
+      clearTimeout(this.#repeat);
       this.#isComposing = false;
       this.modifiers.clear();
       this.reset();
@@ -138,8 +140,7 @@ export class Keyboard {
 
   #watchButton(button) {
     const { key, mod, close } = button.dataset;
-    let timer;
-    const stop = () => clearTimeout(timer);
+    const stop = () => clearTimeout(this.#repeat);
     // Without this, a touch on a button takes the focus and closes the keyboard.
     for (const name of ["touchstart", "mousedown"]) {
       button.addEventListener(name, (event) => event.preventDefault(), { passive: false });
@@ -153,9 +154,9 @@ export class Keyboard {
       if (button.dataset.repeats === undefined) return;
       const again = () => {
         this.press(key, held);
-        timer = setTimeout(again, REPEAT_EVERY);
+        this.#repeat = setTimeout(again, REPEAT_EVERY);
       };
-      timer = setTimeout(again, REPEAT_AFTER);
+      this.#repeat = setTimeout(again, REPEAT_AFTER);
     });
     for (const name of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(name, stop);
     if (close !== undefined) button.addEventListener("pointerup", () => this.close());

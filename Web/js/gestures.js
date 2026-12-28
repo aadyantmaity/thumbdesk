@@ -12,6 +12,8 @@ const TAP_GAP = 300;
 const TAP_DISTANCE = 40;
 const HOLD = 300;
 const SCROLL_START = 8;
+/** With one finger still, the middle moves at least half as far as the spread, and often as far. */
+const STEADY = 0.7;
 const ZOOM_START = 16;
 /** A finger that rested before lifting does not throw the page. */
 const FLING_REST = 60;
@@ -65,6 +67,7 @@ export function watchGestures(target, on) {
   const cancel = () => {
     clearTimeout(timer);
     if (mode === "hold") on.holdEnd();
+    on.touch();
     fingers.clear();
     mode = "none";
     lastTap = null;
@@ -138,9 +141,9 @@ export function watchGestures(target, on) {
       travel.spread += next.spread - first.spread;
       const moved = Math.hypot(travel.x, travel.y);
       // Fingers report one after the other, so a scroll looks like a small zoom at first.
-      if (Math.abs(travel.spread) > ZOOM_START && Math.abs(travel.spread) > moved) {
+      if (Math.abs(travel.spread) > ZOOM_START && Math.abs(travel.spread) > moved * STEADY) {
         mode = "zoom";
-      } else if (moved > SCROLL_START && moved > Math.abs(travel.spread)) {
+      } else if (moved > SCROLL_START && moved * STEADY > Math.abs(travel.spread)) {
         mode = "scroll";
         speed = { x: 0, y: 0 };
         lastTime = event.timeStamp;

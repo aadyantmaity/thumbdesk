@@ -70,6 +70,8 @@ export class Keeper {
     this.#state = "off";
     this.#canReturn = canReturn;
     if (!PASSING.includes(reason)) return void (this.#tries = 0);
+    // Asking at once would only disturb a Mac that is about to sleep.
+    if (reason === "asleep") this.#tries = DELAYS.length - 1;
     const delay = DELAYS[Math.min(this.#tries++, DELAYS.length - 1)];
     this.#state = "waiting";
     if (this.#isVisible) this.#timer = this.clock.setTimeout(() => this.connect(), delay);
@@ -91,7 +93,9 @@ export class Keeper {
   /** The page is hidden. Trying now would only use the battery. */
   sleep() {
     this.#isVisible = false;
-    this.#stop();
+    // Stays slow if it was, so that the next answer brings the picture back.
+    this.clock.clearInterval(this.#beat);
+    this.clock.clearTimeout(this.#timer);
   }
 
   #watch() {

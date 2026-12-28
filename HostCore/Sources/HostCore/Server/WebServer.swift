@@ -1,5 +1,3 @@
-import FlyingFox
-import FlyingSocks
 import Foundation
 
 /// Serves the phone page on the given addresses only, never on all of them.
@@ -8,6 +6,7 @@ final class WebServer {
     static let preferredPort: UInt16 = 8765
     private(set) var port: UInt16?
     private var servers: [String: HTTPServer] = [:]
+    private var wanted: Set<String> = []
     private let firstPort: UInt16
     private let makeHandler: (_ host: String) -> RequestHandler
 
@@ -22,9 +21,10 @@ final class WebServer {
     /// Starts and stops servers until exactly these addresses are served, as far as macOS allows.
     /// Do not call it again before it returns.
     func listen(on wanted: [String]) async {
+        self.wanted = Set(wanted)
         for (address, server) in servers where !wanted.contains(address) {
             servers[address] = nil
-            await server.stop()
+            server.stop()
         }
         for address in wanted where servers[address] == nil {
             // Phones remember address and port, so keep the port while it is in use here.
@@ -40,21 +40,23 @@ final class WebServer {
     }
 
     private func start(_ address: String, _ port: UInt16) async -> Bool {
-        guard let socket = try? sockaddr_in.inet(ip4: address, port: port) else { return false }
-        let server = HTTPServer(
-            address: socket, timeout: 10, logger: .disabled, handler: makeHandler("\(address):\(port)"))
-        let run = Task { try await server.run() }
-        do {
-            try await server.waitUntilListening(timeout: 5)
-        } catch {
-            run.cancel()
-            return false
-        }
+        let handler = makeHandler("\(address):\(port)")
+        guard let server = try? HTTPServer(address: address, port: port, handler: handler.handle),
+            await server.run()
+        else { return false }
         servers[address] = server
         Task { [weak self] in
             // Ends when stopped, or if macOS takes the address away.
-            _ = await run.result
-            if let self, self.servers[address] === server { self.servers[address] = nil }
+            await server.waitUntilEnd()
+            guard let self, servers[address] === server else { return }
+            server.stop()
+            servers[address] = nil
+            // Nothing else would bring it back while the network stays the same.
+            while wanted.contains(address), servers[address] == nil {
+                try? await Task.sleep(for: .seconds(1))
+                guard wanted.contains(address), servers[address] == nil else { return }
+                if await start(address, port) { return }
+            }
         }
         return true
     }

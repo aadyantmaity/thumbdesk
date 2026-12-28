@@ -65,9 +65,10 @@ public final class ScreenCapturer {
 
     /// Captures another display from now on. Returns false if it is not connected.
     func show(display id: CGDirectDisplayID) -> Bool {
+        let old = displays.current
         guard displays.choose(id) else { return false }
         // A zoomed part of the old display means nothing on the new one.
-        quality.region = .full
+        if id != old { quality.region = .full }
         send(.displaysChanged)
         return true
     }

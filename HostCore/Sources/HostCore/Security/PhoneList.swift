@@ -97,6 +97,12 @@ public final class PhoneList {
         return key
     }
 
+    /// False while the Keychain gives an error. Then nobody can say that a key is wrong.
+    var canBeRead: Bool {
+        try? load()
+        return isLoaded
+    }
+
     func phone(withKey key: String) -> ApprovedPhone? {
         try? load()
         let hash = Secret.hash(key)

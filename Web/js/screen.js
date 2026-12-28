@@ -71,25 +71,33 @@ export class Screen {
   showTyping(place, { isNew }) {
     this.#typing = place;
     if (isNew) {
-      this.#before ??= this.#view;
+      this.#remember();
       this.#show(zoomToTyping(this.#view, place, this.#stage, this.#shape));
     } else this.reveal(typingSpot(place));
   }
 
   /** Shows everything while typing, until `stopTyping`. */
   showWhole() {
-    this.#before ??= this.#view;
+    this.#remember();
     this.#show(WHOLE);
+  }
+
+  /** With the size of the stage, because the keyboard is about to change it. */
+  #remember() {
+    this.#before ??= { view: this.#view, stage: this.#stage };
   }
 
   /** Goes back to the earlier view, unless the person moved it meanwhile. */
   stopTyping() {
-    const before = this.#before;
+    const { view } = this;
+    const wasChanged = this.#before !== null;
     this.#typing = this.#before = null;
-    if (before) this.#show(keepInside(before, this.#stage, this.#shape));
+    if (wasChanged) this.#show(view);
   }
 
   reveal(position) {
+    // Everything is visible already.
+    if (this.#view.zoom === 1) return;
     const view = reveal(this.#view, position, this.#stage, this.#shape);
     if (view !== this.#view) this.#show(view);
   }
@@ -120,7 +128,8 @@ export class Screen {
 
   /** What the person looks at, to come back to it after the page was closed. */
   get view() {
-    return this.#before ?? this.#view;
+    if (!this.#before) return this.#view;
+    return changeStage(this.#before.view, this.#before.stage, this.#stage, this.#shape);
   }
 
   set view(view) {

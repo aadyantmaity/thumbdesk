@@ -1,4 +1,3 @@
-import FlyingFox
 import Foundation
 import Testing
 
@@ -24,7 +23,7 @@ struct RequestTests {
     private let limit = FailureLimit()
 
     private func send(
-        _ method: HTTPMethod = .POST, _ path: String = "/api/offer", body: Data = Data(),
+        _ method: String = "POST", _ path: String = "/api/offer", body: Data = Data(),
         headers: [String: String?] = [:], from ip: String = "192.168.1.9", api: PhoneAPI = api
     ) async throws -> HTTPResponse {
         let handler = RequestHandler(
@@ -33,13 +32,10 @@ struct RequestTests {
             "Host": host, "Origin": "http://\(host)", "Content-Type": "application/json",
         ]
         all.merge(headers) { $1 }
-        var fields = HTTPHeaders()
-        for (name, value) in all { fields[HTTPHeader(name)] = value }
-        return await handler.handleRequest(
-            HTTPRequest(
-                method: method, version: .http11, path: path, query: [], headers: fields,
-                body: HTTPBodySequence(data: body),
-                remoteAddress: .ip4(ip, port: 5000)))
+        var fields: [String: String] = [:]
+        for (name, value) in all { fields[name.lowercased()] = value }
+        return await handler.handle(
+            HTTPRequest(method: method, path: path, headers: fields, body: body, sender: ip))
     }
 
     private func offer(key: String = goodKey, sdp: String = sdp) throws -> Data {
@@ -48,8 +44,8 @@ struct RequestTests {
 
     @Test func aGoodOfferGetsTheAnswer() async throws {
         let response = try await send(body: offer())
-        #expect(response.statusCode == .ok)
-        let body = try await JSONDecoder().decode([String: String].self, from: response.bodyData)
+        #expect(response.status == 200)
+        let body = try JSONDecoder().decode([String: String].self, from: response.body)
         #expect(body == ["sdp": "answer"])
     }
 
@@ -63,23 +59,23 @@ struct RequestTests {
         ]
         for headers in wrong {
             for path in ["/api/pair", "/api/offer"] {
-                #expect(try await send(.POST, path, body: offer(), headers: headers).statusCode == .forbidden)
+                #expect(try await send("POST", path, body: offer(), headers: headers).status == 403)
             }
         }
-        #expect(try await send(.GET, "/", headers: ["Host": "evil.example"]).statusCode == .forbidden)
-        #expect(try await send(.GET, "/api/offer").statusCode == .forbidden)
+        #expect(try await send("GET", "/", headers: ["Host": "evil.example"]).status == 403)
+        #expect(try await send("GET", "/api/offer").status == 403)
     }
 
     @Test func tooManyWrongTriesBlockOnlyThatAddress() async throws {
         for _ in 0..<FailureLimit.allowed {
-            #expect(try await send(body: offer(key: "bad")).statusCode == .forbidden)
+            #expect(try await send(body: offer(key: "bad")).status == 403)
         }
-        #expect(try await send(body: offer(key: "bad")).statusCode == .tooManyRequests)
+        #expect(try await send(body: offer(key: "bad")).status == 429)
         // Even the right key is refused now, or the limit could be used to test keys.
-        #expect(try await send(body: offer()).statusCode == .tooManyRequests)
+        #expect(try await send(body: offer()).status == 429)
         let code = Data(#"{"code":"good","name":"x"}"#.utf8)
-        #expect(try await send(.POST, "/api/pair", body: code).statusCode == .tooManyRequests)
-        #expect(try await send(body: offer(), from: "192.168.1.10").statusCode == .ok)
+        #expect(try await send("POST", "/api/pair", body: code).status == 429)
+        #expect(try await send(body: offer(), from: "192.168.1.10").status == 200)
     }
 
     @Test func theLimitEndsAndStaysSmall() {
@@ -100,32 +96,32 @@ struct RequestTests {
             Data(), Data("nonsense".utf8), Data("{}".utf8), Data(#"{"key":1,"sdp":2}"#.utf8),
             offer(sdp: ""), offer(sdp: "hello"), offer(sdp: "v=0\r\nm=audio 9 X 0\r\n"),
         ]
-        for body in bodies { #expect(try await send(body: body).statusCode == .badRequest) }
-        #expect(try await send(.POST, "/api/pair", body: Data("{}".utf8)).statusCode == .badRequest)
-        #expect(try await send(.POST, "/api/other", body: offer()).statusCode == .badRequest)
-        let big = Data(repeating: 65, count: RequestHandler.maxBody + 1)
-        #expect(try await send(body: big).statusCode == .payloadTooLarge)
+        for body in bodies { #expect(try await send(body: body).status == 400) }
+        #expect(try await send("POST", "/api/pair", body: Data("{}".utf8)).status == 400)
+        #expect(try await send("POST", "/api/other", body: offer()).status == 400)
+        let big = Data(repeating: 65, count: HTTPReader.maxBody + 1)
+        #expect(try await send(body: big).status == 413)
     }
 
     @Test func theReasonIsPassedOnButNotTheDetails() async throws {
         var api = api
         api.offer = { _, _ in throw RequestError.permission }
-        #expect(try await send(body: offer(), api: api).statusCode == .serviceUnavailable)
+        #expect(try await send(body: offer(), api: api).status == 503)
         api.offer = { _, _ in throw CocoaError(.fileNoSuchFile) }
         let broken = try await send(body: offer(), api: api)
-        #expect(broken.statusCode == .internalServerError)
-        #expect(try await broken.bodyData == Data(#"{"error":"failed"}"#.utf8))
+        #expect(broken.status == 500)
+        #expect(broken.body == Data(#"{"error":"failed"}"#.utf8))
     }
 
     @Test func onlyThePageIsServed() async throws {
-        let page = try await send(.GET, "/")
-        #expect(page.statusCode == .ok)
-        #expect(page.headers[.contentType]?.hasPrefix("text/html") == true)
-        #expect(try await send(.GET, "/js/main.js").statusCode == .ok)
+        let page = try await send("GET", "/")
+        #expect(page.status == 200)
+        #expect(page.headers["Content-Type"]?.hasPrefix("text/html") == true)
+        #expect(try await send("GET", "/js/main.js").status == 200)
         for path in ["/package.json", "/test/page.test.js", "/../PLAN.md", "/js/../../PLAN.md", "/js"] {
-            #expect(try await send(.GET, path).statusCode == .notFound)
+            #expect(try await send("GET", path).status == 404)
         }
-        #expect(try await send(.POST, "/").statusCode == .methodNotAllowed)
+        #expect(try await send("POST", "/").status == 405)
     }
 
     @MainActor @Test func theServerFollowsTheAddressesAndKeepsItsPort() async throws {

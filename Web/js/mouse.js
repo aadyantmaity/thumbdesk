@@ -177,13 +177,18 @@ export class Mouse {
     this.frames.requestAnimationFrame(step);
   }
 
-  /** Sends movement once per frame. Fingers report more often than that. */
+  /** Sends the first movement at once, then once per frame. Fingers report more often than that. */
   #queue(pending) {
     this.#pending = pending;
-    this.#frame ||= this.frames.requestAnimationFrame(() => {
+    if (this.#frame) return;
+    this.#flush();
+    const next = () => {
       this.#frame = 0;
+      if (!this.#pending) return;
       this.#flush();
-    });
+      this.#frame = this.frames.requestAnimationFrame(next);
+    };
+    this.#frame = this.frames.requestAnimationFrame(next);
   }
 
   #flush() {

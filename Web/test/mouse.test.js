@@ -58,13 +58,14 @@ test("trackpad: the finger moves the cursor, and taps click there", (t) => {
   const { mouse, on, sent, moves, frame } = setUp(t);
   mouse.mode = "trackpad";
   on.move({ from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, time: 20 });
+  assert.equal(sent.length, 1, "the first movement does not wait");
   on.move({ from: { x: 10, y: 0 }, to: { x: 20, y: 0 }, time: 20 });
+  on.move({ from: { x: 20, y: 0 }, to: { x: 30, y: 0 }, time: 20 });
   on.tap({ point, count: 1 });
   frame();
-  assert.equal(sent.length, 2, "movement is sent once, and before the click");
-  assert.equal(sent[0].t, "by");
-  assert.ok(Math.abs(sent[0].x - (20 * gain(0.5)) / 400) < 1e-9);
-  assert.deepEqual(sent[1], { t: "click", b: "left", n: 1 });
+  assert.deepEqual(sent.map(({ t }) => t), ["by", "by", "click"], "the rest is sent once, and before the click");
+  assert.ok(Math.abs(sent[0].x + sent[1].x - (30 * gain(0.5)) / 400) < 1e-9);
+  assert.deepEqual(sent[2], { t: "click", b: "left", n: 1 });
   mouse.handle({ t: "cursor", x: 0.5, y: 0.5 });
   assert.equal(moves.length, 1, "the view follows the cursor");
   assert.ok(gain(0.05) < 1 && gain(2) > 3);
@@ -82,7 +83,7 @@ test("a drag holds the button, says it is still there, and lets go once", (t) =>
   mouse.release();
   mock.timers.tick(5000);
   assert.deepEqual(sent.map(({ t, x }) => [t, x]), [
-    ["press", 0.5], ["to", 1], ["alive", undefined], ["alive", undefined], ["to", 0.25], ["release", undefined],
+    ["press", 0.5], ["to", 0.75], ["to", 1], ["alive", undefined], ["alive", undefined], ["to", 0.25], ["release", undefined],
   ]);
 });
 
