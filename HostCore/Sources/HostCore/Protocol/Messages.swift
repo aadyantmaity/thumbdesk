@@ -14,7 +14,8 @@ public struct StreamSettings: Equatable, Sendable {
         self.mbps = mbps
     }
 
-    public static let standard = StreamSettings(size: 1920, fps: 60, mbps: 20)
+    /// Less than the connection allows. Filling it makes pictures wait in line and arrive unevenly.
+    public static let standard = StreamSettings(size: 1920, fps: 60, mbps: 12)
 }
 
 /// What a phone may ask for. Anything that does not fit exactly is refused.

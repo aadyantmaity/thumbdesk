@@ -12,6 +12,7 @@ export function isColor(isOdd, [red, green, blue]) {
 
 export const COMPARISON = [
   { size: 1920, fps: 60, mbps: 20 },
+  { size: 1920, fps: 60, mbps: 12 },
   { size: 1920, fps: 60, mbps: 8 },
   { size: 1920, fps: 60, mbps: 4 },
   { size: 1920, fps: 30, mbps: 8 },
@@ -22,11 +23,11 @@ export const COMPARISON = [
 
 export const labelFor = ({ size, fps, mbps }) => `${size} ${fps}fps ${mbps}Mbps`;
 
-/** How long the browser should hold pictures to even out the motion. False if it has no such setting. */
-export function setBuffer(pc, { isSmooth }) {
+/** Asks the browser to hold back as little as it can. Returns false if it has no such setting. */
+export function setLowBuffer(pc) {
   const receiver = pc.getReceivers().find((item) => item.track?.kind === "video");
   if (!receiver || !("jitterBufferTarget" in receiver)) return false;
-  receiver.jitterBufferTarget = isSmooth ? 50 : 0;
+  receiver.jitterBufferTarget = 0;
   return true;
 }
 

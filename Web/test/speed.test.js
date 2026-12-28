@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COMPARISON, isColor, labelFor, setBuffer } from "../js/speedtest.js";
+import { COMPARISON, isColor, labelFor, setLowBuffer } from "../js/speedtest.js";
 import { compareStats, middleAndWorst, readStats, unevenness } from "../js/stats.js";
 
 test("the middle and worst leave out flashes that were never seen", () => {
@@ -39,15 +39,9 @@ test("the Mac accepts every name in the comparison", () => {
 
 test("the buffer setting is used only where the browser has it", () => {
   const receiver = { track: { kind: "video" }, jitterBufferTarget: null };
-  assert.equal(setBuffer({ getReceivers: () => [receiver] }, { isSmooth: false }), true);
+  assert.equal(setLowBuffer({ getReceivers: () => [receiver] }), true);
   assert.equal(receiver.jitterBufferTarget, 0);
-  assert.equal(setBuffer({ getReceivers: () => [{ track: { kind: "video" } }] }, { isSmooth: false }), false);
-});
-
-test("smoother motion asks for a short buffer", () => {
-  const receiver = { track: { kind: "video" }, jitterBufferTarget: null };
-  setBuffer({ getReceivers: () => [receiver] }, { isSmooth: true });
-  assert.equal(receiver.jitterBufferTarget, 50);
+  assert.equal(setLowBuffer({ getReceivers: () => [{ track: { kind: "video" } }] }), false);
 });
 
 test("unevenness ignores a steady delay and different clocks", () => {

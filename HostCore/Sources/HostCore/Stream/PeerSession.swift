@@ -19,7 +19,7 @@ final class PeerSession: NSObject {
 
     private static let factory: RTCPeerConnectionFactory = {
         let options: any WebRTCOptions.Type = PinnedWebRTCOptions.self
-        options.allowShortBuffer()
+        options.showPicturesImmediately()
         RTCInitializeSSL()
         return RTCPeerConnectionFactory(
             encoderFactory: EncoderFactory(),
