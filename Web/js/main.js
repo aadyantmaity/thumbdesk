@@ -1,7 +1,7 @@
 import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
-import { Apps } from "./apps.js";
 import { Keyboard } from "./keyboard.js";
+import { Menu } from "./menu.js";
 import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
@@ -21,7 +21,7 @@ const screen = new Screen({
   backdrop: document.querySelector("#backdrop"),
   video,
   onAsk: (region) => connection?.send({ t: "view", ...region }) ?? false,
-  onZoom: (isZoomed) => (zoomOut.hidden = !isZoomed),
+  onZoom: (isZoomed) => (zoomOut.disabled = !isZoomed),
 });
 const mouse = new Mouse({
   screen,
@@ -30,7 +30,7 @@ const mouse = new Mouse({
   takeModifiers: () => keyboard.modifiers.take(),
   onPress: () => keyboard.reset(),
 });
-const typeButton = document.querySelector("#type");
+const bar = document.querySelector("#bar");
 const keyboard = new Keyboard({
   field: document.querySelector("#field"),
   keys: document.querySelector("#keys"),
@@ -39,14 +39,11 @@ const keyboard = new Keyboard({
   onChange(isOpen) {
     document.documentElement.classList.toggle("typing", isOpen);
     typedField = undefined;
-    if (isOpen) {
-      panel.close();
-      apps.close();
-    }
-    if (!isOpen) screen.stopTyping();
+    if (isOpen) menu.close();
+    else screen.stopTyping();
   },
 });
-typeButton.onclick = () => keyboard.open();
+document.querySelector("#type").onclick = () => keyboard.open();
 /** The number of the Mac's text field that the view went to. */
 let typedField;
 const follow = document.querySelector("#follow");
@@ -67,17 +64,13 @@ function showTyping(message) {
   typedField = field;
 }
 
-const apps = new Apps({
-  row: document.querySelector("#app-row"),
-  buttons: document.querySelector("#app-buttons"),
-  opener: document.querySelector("#opener"),
-  sheet: document.querySelector("#sheet"),
+const menu = new Menu({
+  menu: document.querySelector("#menu"),
+  opener: document.querySelector("#more"),
   send: (message) => connection?.send(message),
-  press: (key, mods) => keyboard.press(key, mods),
   onBlocked: explainPermission,
   // The other app can be anywhere on the screen.
   onSwitch: () => screen.reset(),
-  onOpen: () => panel.close(),
   onLock: () => showHint("Your Mac is locking. You may have to unlock it at the Mac."),
 });
 
@@ -88,7 +81,6 @@ function explainPermission() {
 }
 const endGesture = watchGestures(stage, mouse.gestures);
 const panel = new Panel({
-  onOpen: () => apps.close(),
   onTest(isRunning) {
     endGesture();
     mouse.isPaused = keyboard.isPaused = isRunning;
@@ -97,7 +89,7 @@ const panel = new Panel({
 });
 zoomOut.onclick = () => {
   screen.reset();
-  panel.close();
+  menu.close();
 };
 let connection;
 let test;
@@ -110,6 +102,13 @@ function showHint(text) {
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => (hint.hidden = true), 5000);
 }
+
+const natural = document.querySelector("#natural");
+natural.checked = mouse.isNatural = savedSwitch("natural");
+natural.onchange = () => {
+  mouse.isNatural = natural.checked;
+  saveSwitch("natural", natural.checked);
+};
 
 const modeButtons = document.querySelectorAll("#modes button");
 function setMode(mode) {
@@ -161,10 +160,10 @@ function fail(reason) {
 }
 
 function stopTyping() {
-  apps.reset();
+  menu.reset();
   keyboard.close();
   keyboard.isAllowed = false;
-  typeButton.hidden = true;
+  bar.hidden = true;
 }
 
 async function approve(code) {
@@ -201,7 +200,7 @@ function start() {
       screen.handle(message);
       mouse.handle(message);
       keyboard.handle(message);
-      apps.handle(message);
+      menu.handle(message);
       showTyping(message);
       test?.handle(message);
     },
@@ -213,7 +212,7 @@ function start() {
 video.addEventListener("playing", () => {
   notice.hidden = true;
   panel.use({ pc: connection.pc, test });
-  typeButton.hidden = false;
+  bar.hidden = false;
   screen.refresh();
 });
 followKeyboard(document.documentElement);

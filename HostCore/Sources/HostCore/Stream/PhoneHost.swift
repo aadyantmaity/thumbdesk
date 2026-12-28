@@ -40,7 +40,7 @@ public final class PhoneHost {
     @ObservationIgnored private let keyboard: KeyboardController
     @ObservationIgnored private let findField: @MainActor () async -> TextField?
     @ObservationIgnored private let desktop: Desktop
-    @ObservationIgnored private var apps: AppReporter?
+    @ObservationIgnored private var menu: MenuReporter?
     @ObservationIgnored private var focusWatch: Task<Void, Never>?
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var phoneID: UUID?
@@ -198,10 +198,13 @@ public final class PhoneHost {
         case .typing(let isOn):
             focusWatch?.cancel()
             focusWatch = isOn ? Task { await watchFocus(for: session) } : nil
-        case .apps:
+        case .menu:
             guard isPhoneConnected else { return }
-            if apps == nil { apps = AppReporter(desktop: desktop) { [weak session] in session?.send($0) } }
-            apps?.report()
+            if menu == nil { menu = MenuReporter(desktop: desktop) { [weak session] in session?.send($0) } }
+            menu?.report()
+        case .volume(let level):
+            guard isPhoneConnected, controlPermission.isAllowed else { return }
+            desktop.setVolume(level)
         case .activate(let id):
             guard isPhoneConnected, controlPermission.isAllowed,
                 let app = desktop.apps().first(where: { $0.id == id })
@@ -234,8 +237,8 @@ public final class PhoneHost {
     }
 
     private func stopReporting() {
-        apps?.stop()
-        apps = nil
+        menu?.stop()
+        menu = nil
     }
 
     private func run(_ action: MacAction) {

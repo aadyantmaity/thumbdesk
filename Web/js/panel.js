@@ -3,7 +3,7 @@ import { compareStats, describeStats, readStats } from "./stats.js";
 const $ = (id) => document.getElementById(id);
 const whole = (number) => Math.round(number);
 
-/** The label with connection numbers, and the speed test buttons under it. */
+/** The connection numbers and speed tests in the settings. Measures only while they are open. */
 export class Panel {
   #timer;
   #last;
@@ -12,12 +12,9 @@ export class Panel {
 
   #onTest;
 
-  constructor({ onTest, onOpen }) {
+  constructor({ onTest }) {
     this.#onTest = onTest;
-    $("stats-toggle").onclick = () => {
-      if ($("panel").hidden) onOpen();
-      this.#setOpen($("panel").hidden);
-    };
+    $("connection").ontoggle = () => this.#measure($("connection").open);
     $("test").onclick = () =>
       this.#run(async (test) => {
         const result = await test.run("Current settings", {
@@ -41,17 +38,9 @@ export class Panel {
   use(connection) {
     this.#connection = connection;
     this.#last = null;
-    $("stats-toggle").hidden = !connection;
-    if (!connection) this.#setOpen(false);
   }
 
-  close() {
-    this.#setOpen(false);
-  }
-
-  #setOpen(isOpen) {
-    $("panel").hidden = !isOpen;
-    $("stats-toggle").setAttribute("aria-expanded", String(isOpen));
+  #measure(isOpen) {
     clearInterval(this.#timer);
     this.#last = null;
     if (isOpen) {

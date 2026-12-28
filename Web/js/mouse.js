@@ -16,7 +16,9 @@ export function gain(speed) {
  * - "trackpad": one finger moves the cursor, from anywhere.
  */
 export class Mouse {
-  mode = "direct";
+  mode = "trackpad";
+  /** The page follows the fingers, like on the iPhone and on a Mac trackpad. */
+  isNatural = true;
   /** False until the Mac says that it may control the mouse. */
   isAllowed = false;
   isPaused = false;
@@ -149,9 +151,10 @@ export class Mouse {
     if (!this.#isOn) return;
     const size = this.screen.sizeOfDisplay;
     const scroll = this.#pending?.scroll ?? { x: 0, y: 0 };
+    const way = this.isNatural ? 1 : -1;
     this.#queue({
       ...this.#pending,
-      scroll: { x: scroll.x + x / size.width, y: scroll.y + y / size.height },
+      scroll: { x: scroll.x + (way * x) / size.width, y: scroll.y + (way * y) / size.height },
     });
   }
 

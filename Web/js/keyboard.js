@@ -129,7 +129,7 @@ export class Keyboard {
     return true;
   }
 
-  /** Sends one key with the modifiers held now, or with fixed ones for a shortcut button. */
+  /** Sends one key with the modifiers held now. */
   press(key, mods = this.modifiers.take()) {
     if (!this.isAllowed || this.isPaused) return;
     this.send({ t: "key", key, mods });
@@ -137,7 +137,7 @@ export class Keyboard {
   }
 
   #watchButton(button) {
-    const { key, mod, mods, close } = button.dataset;
+    const { key, mod, close } = button.dataset;
     let timer;
     const stop = () => clearTimeout(timer);
     // Without this, a touch on a button takes the focus and closes the keyboard.
@@ -148,7 +148,6 @@ export class Keyboard {
       stop();
       if (mod) return this.modifiers.tap(mod, event.timeStamp);
       if (close !== undefined) return;
-      if (mods) return this.press(key, mods.split(" "));
       const held = this.modifiers.take();
       this.press(key, held);
       if (button.dataset.repeats === undefined) return;

@@ -4,31 +4,16 @@ import os
 struct OpenApp: Equatable, Sendable {
     /// The process, which tells two copies of one app apart.
     var id: Int32
-    var bundleID: String
     var name: String
 }
 
-/// What the phone's Mac controls can do. Nothing else can be asked for.
+/// What the phone's menu can do. Nothing else can be asked for.
 enum MacAction: String, CaseIterable {
-    case louder, quieter, mute, play, next, previous
     case missionControl = "mission-control"
     case lock, sleep
-
-    /// Codes of the media keys on a real keyboard.
-    var mediaKey: Int? {
-        switch self {
-        case .louder: 0
-        case .quieter: 1
-        case .mute: 7
-        case .play: 16
-        case .next: 17
-        case .previous: 18
-        case .missionControl, .lock, .sleep: nil
-        }
-    }
 }
 
-/// The Mac's apps, as closures, so that tests never switch apps or put the Mac to sleep.
+/// What the phone's menu shows and does, as closures, so that tests never change the Mac.
 @MainActor
 struct Desktop {
     var front: () -> OpenApp?
@@ -39,8 +24,9 @@ struct Desktop {
     var activate: (OpenApp) -> Void
     /// Locking goes through the keyboard instead.
     var run: (MacAction) -> Void
-    /// Says when another app comes to the front.
-    var changes: () -> AsyncStream<Void>
+    /// From 0 to 1, or nil if this output has no volume.
+    var volume: () -> Double?
+    var setVolume: (Double) -> Void
 }
 
 extension Desktop {
@@ -60,12 +46,15 @@ extension Desktop {
                     perform(action)
                 }
             },
-            changes: changes)
+            volume: Volume.read,
+            setVolume: { level in
+                if isDryRun { log.notice("Dry run: volume") } else { Volume.set(level) }
+            })
     }
 
     private static func describe(_ app: NSRunningApplication) -> OpenApp {
         OpenApp(
-            id: app.processIdentifier, bundleID: app.bundleIdentifier ?? "",
+            id: app.processIdentifier,
             name: String((app.localizedName ?? "App").prefix(60)))
     }
 
@@ -116,52 +105,29 @@ extension Desktop {
         }
     }
 
-    static func mediaEvents(for key: Int) -> [CGEvent] {
-        [0xA, 0xB].compactMap { state in
-            NSEvent.otherEvent(
-                with: .systemDefined, location: .zero,
-                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)), timestamp: 0,
-                windowNumber: 0, context: nil, subtype: 8, data1: key << 16 | state << 8, data2: -1)?.cgEvent
-        }
-    }
-
     private static func perform(_ action: MacAction) {
-        if let key = action.mediaKey {
-            for event in mediaEvents(for: key) { event.post(tap: .cghidEventTap) }
-        } else if action == .missionControl {
+        switch action {
+        case .missionControl:
             NSWorkspace.shared.openApplication(
                 at: URL(filePath: "/System/Applications/Mission Control.app"),
                 configuration: NSWorkspace.OpenConfiguration())
-        } else if action == .sleep {
+        case .sleep:
             let process = Process()
             process.executableURL = URL(filePath: "/usr/bin/pmset")
             process.arguments = ["sleepnow"]
             process.standardOutput = FileHandle.nullDevice
             do { try process.run() } catch { log.error("The Mac could not be put to sleep") }
-        }
-    }
-
-    private static func changes() -> AsyncStream<Void> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { stream in
-            let center = NSWorkspace.shared.notificationCenter
-            nonisolated(unsafe) let observer = center.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-            ) { _ in stream.yield() }
-            stream.onTermination = { _ in
-                NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            }
+        case .lock: break
         }
     }
 }
 
-/// Tells one phone about the Mac's apps. Icons are large, so each goes once per connection.
+/// Fills one phone's menu. Icons are large, so each goes once per connection.
 @MainActor
-final class AppReporter {
+final class MenuReporter {
     private let desktop: Desktop
     private let send: (Data) -> Void
     private var sentIcons: Set<Int32> = []
-    private var lastFront: OpenApp?
-    private var watch: Task<Void, Never>?
     private var icons: Task<Void, Never>?
 
     init(desktop: Desktop, send: @escaping (Data) -> Void) {
@@ -169,32 +135,12 @@ final class AppReporter {
         self.send = send
     }
 
-    /// Sends everything now, and the front app whenever it changes.
     func report() {
-        lastFront = nil
-        reportFront()
         let apps = desktop.apps()
-        send(ListMessage(apps: apps.map { .init(id: $0.id, name: $0.name) }))
-        sendIcons(of: apps)
-        guard watch == nil else { return }
-        watch = Task { [weak self, changes = desktop.changes()] in
-            for await _ in changes { self?.reportFront() }
-        }
-    }
-
-    func stop() {
-        watch?.cancel()
-        icons?.cancel()
-    }
-
-    private func reportFront() {
-        guard let app = desktop.front(), app != lastFront else { return }
-        lastFront = app
-        send(FrontMessage(id: app.id, bundleId: app.bundleID, name: app.name))
-        if icons == nil { sendIcons(of: [app]) }
-    }
-
-    private func sendIcons(of apps: [OpenApp]) {
+        send(
+            MenuMessage(
+                apps: apps.map { .init(id: $0.id, name: $0.name) }, front: desktop.front()?.id,
+                volume: desktop.volume()))
         icons?.cancel()
         icons = Task {
             for app in apps where !sentIcons.contains(app.id) {
@@ -206,22 +152,22 @@ final class AppReporter {
                     send(IconMessage(id: app.id, png: png))
                 }
             }
-            icons = nil
         }
     }
+
+    func stop() { icons?.cancel() }
 
     private func send(_ message: some Encodable) {
         if let data = try? JSONEncoder().encode(message) { send(data) }
     }
 
-    private struct FrontMessage: Encodable {
-        var v = 1, t = "front"
-        var id: Int32, bundleId, name: String
-    }
-    private struct ListMessage: Encodable {
+    private struct MenuMessage: Encodable {
         struct App: Encodable { var id: Int32, name: String }
-        var v = 1, t = "apps"
+        var v = 1, t = "menu"
         var apps: [App]
+        var front: Int32?
+        /// Missing if the Mac's output has no volume.
+        var volume: Double?
     }
     private struct IconMessage: Encodable {
         var v = 1, t = "icon"

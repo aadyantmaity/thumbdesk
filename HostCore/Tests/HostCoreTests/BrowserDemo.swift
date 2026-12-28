@@ -89,6 +89,7 @@ struct BrowserDemo {
                 var desktop = Desktop.real(isDryRun: true)
                 desktop.activate = { _ in print("SWITCH") }
                 desktop.run = { print("MAC \($0)") }
+                desktop.setVolume = { print("VOLUME \($0)") }
                 return desktop
             }(),
             controlPermission: ControlPermission(check: {

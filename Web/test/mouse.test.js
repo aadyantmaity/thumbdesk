@@ -27,6 +27,7 @@ function setUp(t) {
     reveal: (position) => moves.push(position),
   };
   const mouse = new Mouse({ screen, frames, send: (message) => sent.push(message), onBlocked: () => blocked++ });
+  mouse.mode = "direct";
   mouse.handle({ t: "control", allowed: true });
   return { mouse, on: mouse.gestures, sent, moves, frame, blocked: () => blocked };
 }
@@ -83,6 +84,16 @@ test("a drag holds the button, says it is still there, and lets go once", (t) =>
   assert.deepEqual(sent.map(({ t, x }) => [t, x]), [
     ["press", 0.5], ["to", 1], ["alive", undefined], ["alive", undefined], ["to", 0.25], ["release", undefined],
   ]);
+});
+
+test("the page follows the fingers, unless natural scrolling is off", (t) => {
+  const { mouse, on, sent, frame } = setUp(t);
+  on.scroll({ x: 4, y: 10 });
+  frame();
+  mouse.isNatural = false;
+  on.scroll({ x: 4, y: 10 });
+  frame();
+  assert.deepEqual(sent, [{ t: "scroll", x: 0.01, y: 0.05 }, { t: "scroll", x: -0.01, y: -0.05 }]);
 });
 
 test("scrolling goes to what is under the fingers, and slows down after a throw", (t) => {

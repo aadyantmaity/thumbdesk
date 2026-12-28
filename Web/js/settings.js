@@ -3,9 +3,9 @@ const MODE = "thumbdesk.mode";
 /** Safari can refuse storage. Then the choice lasts until the page is closed. */
 export function savedMode() {
   try {
-    return localStorage.getItem(MODE) === "trackpad" ? "trackpad" : "direct";
+    return localStorage.getItem(MODE) === "direct" ? "direct" : "trackpad";
   } catch {
-    return "direct";
+    return "trackpad";
   }
 }
 

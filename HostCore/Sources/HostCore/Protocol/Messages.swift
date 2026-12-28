@@ -33,8 +33,9 @@ enum PhoneMessage: Equatable {
     case key(KeyCommand)
     /// The phone's keyboard opened or closed.
     case typing(isOn: Bool)
-    /// Send the open apps now, and the front app from now on.
-    case apps
+    /// Send the open apps and the volume.
+    case menu
+    case volume(Double)
     case activate(app: Int32)
     case mac(MacAction)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
@@ -108,7 +109,11 @@ enum PhoneMessage: Equatable {
             self = .key(.edit(delete: body.delete, text: body.s))
         case "typing":
             self = .typing(isOn: try decoder.decode(Test.self, from: data).on)
-        case "apps": self = .apps
+        case "menu": self = .menu
+        case "volume":
+            let level = try decoder.decode(Level.self, from: data).level
+            guard (0...1).contains(level) else { throw Refused() }
+            self = .volume(level)
         case "activate":
             self = .activate(app: try decoder.decode(Activate.self, from: data).id)
         case "mac":
@@ -170,6 +175,7 @@ enum PhoneMessage: Equatable {
     private struct Edit: Decodable { var delete: Int; var s: String }
     private struct Place: Decodable { var x, y: Double? }
     private struct Click: Decodable { var b: MouseCommand.Button; var n: Int; var mods: [String]? }
+    private struct Level: Decodable { var level: Double }
     private struct Activate: Decodable { var id: Int32 }
     private struct Do: Decodable { var `do`: String }
     private struct Head: Decodable { var v: Int; var t: String }
