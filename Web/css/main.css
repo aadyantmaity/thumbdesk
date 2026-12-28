@@ -374,7 +374,8 @@ body {
   opacity: 0.4;
 }
 
-#menu #modes button[aria-pressed="true"] {
+#menu #modes button[aria-pressed="true"],
+#menu #qualities button[aria-pressed="true"] {
   background: #fff;
   color: #000;
 }
@@ -389,6 +390,13 @@ body {
   justify-self: start;
   padding: 0 12px 0 4px;
   color: #0a84ff;
+}
+
+#settings h3 {
+  margin: 14px 4px 6px;
+  color: #98989f;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 #settings h2 {

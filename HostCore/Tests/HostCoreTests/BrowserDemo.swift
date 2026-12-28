@@ -48,7 +48,7 @@ struct BrowserDemo {
             },
             observe: { _ in nil })
         if let start = environment["START_MBPS"].flatMap(Double.init) {
-            PeerSession.startBitrate = Int(start * 1_000_000)
+            PeerSession.forcedStart = start
         }
         let capturer = ScreenCapturer(system: system)
         let started = ContinuousClock.now
@@ -164,7 +164,9 @@ private final class Painter: CaptureSession {
                 next += .microseconds(16_667)
                 if BrowserDemo.showsZoom {
                     let moves = BrowserDemo.zoomMoves
-                    if moves || number % 60 == 0 || wanted.withLock({ $0.changed }) {
+                    // Like ScreenCaptureKit, it keeps to the frame rate it was given.
+                    let step = max(1, 60 / wanted.withLock { $0.quality.fps })
+                    if moves && number % step == 0 || number % 60 == 0 || wanted.withLock({ $0.changed }) {
                         onFrame(paintDisplay(movedBy: moves ? number * 6 % 1880 : 0))
                     }
                     number += 1

@@ -15,6 +15,7 @@ struct MessageTests {
         #expect(
             try read(#"{"v":1,"t":"view","x":0.25,"y":0,"w":0.5,"h":1}"#)
                 == .view(CaptureRegion(x: 0.25, y: 0, width: 0.5, height: 1)))
+        #expect(try read(#"{"v":1,"t":"mode","mode":"sharp"}"#) == .mode(.sharp))
         let result = #"{"v":1,"t":"result","label":"1280 30fps 4Mbps low buffer","middle":80.5,"worst":120,"missed":0,"fps":29.9,"mbps":3.2,"rtt":6,"uneven":9.5,"dropped":1}"#
         guard case .result(let value) = try read(result) else { return #expect(Bool(false)) }
         #expect(value.middle == 80.5)
@@ -22,7 +23,7 @@ struct MessageTests {
 
     @Test func everythingElseIsRefused() {
         let bad = [
-            "", "[]", "nonsense", #"{"t":"flash","n":1}"#, #"{"v":2,"t":"flash","n":1}"#,
+            "", "[]", "nonsense", #"{"v":1,"t":"mode","mode":"best"}"#, #"{"v":1,"t":"mode"}"#, #"{"t":"flash","n":1}"#, #"{"v":2,"t":"flash","n":1}"#,
             #"{"v":1,"t":"click"}"#, #"{"v":1,"t":"flash"}"#, #"{"v":1,"t":"flash","n":"1"}"#,
             #"{"v":1,"t":"flash","n":-1}"#, #"{"v":1,"t":"test","on":1}"#,
             #"{"v":1,"t":"tune","size":99999,"fps":60,"mbps":8}"#,

@@ -8,9 +8,8 @@ final class PeerSession: NSObject {
     enum Goodbye: String { case ended, asleep, replaced, removed, permission }
     enum Event { case connected, message(PhoneMessage), ended }
 
-    /// WebRTC would start at 0.3 Mbps. The Mac's encoder then stays near that rate even after the
-    /// connection allows far more, and everything that moves turns to blocks.
-    static var startBitrate = 6_000_000
+    /// For tests: starts at this rate, in Mbps, whatever is known about the connection.
+    static var forcedStart: Double?
     /// Needed even though the video has its own limit. Without it WebRTC guesses the speed of the
     /// connection far too low, and the delay grows from about 80 to 300 ms.
     static let connectionLimit = 20_000_000
@@ -43,13 +42,15 @@ final class PeerSession: NSObject {
     var status = MacStatus() { didSet { if status != oldValue { sendStatus() } } }
     private var messageLimit = RateLimit(perSecond: 300)
     private var settings: StreamSettings
+    private let startMbps: Double
     private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double, offered: Double)?
 
     init(
-        frames: LatestFrame, settings: StreamSettings = .standard,
+        frames: LatestFrame, settings: StreamSettings = .standard, startMbps: Double = StartRate.unknown,
         onEvent: @escaping @MainActor (PeerSession, Event) -> Void
     ) {
         self.settings = settings
+        self.startMbps = Self.forcedStart ?? startMbps
         self.onEvent = onEvent
         let source = Self.factory.videoSource(forScreenCast: true)
         track = Self.factory.videoTrack(with: source, trackId: "screen")
@@ -84,7 +85,7 @@ final class PeerSession: NSObject {
         applySettings()
 
         connection.setBweMinBitrateBps(
-            nil, currentBitrateBps: NSNumber(value: Self.startBitrate),
+            nil, currentBitrateBps: NSNumber(value: Int(startMbps * 1_000_000)),
             maxBitrateBps: NSNumber(value: Self.connectionLimit))
 
         let answer = try await connection.answer(for: constraints)
@@ -129,7 +130,7 @@ final class PeerSession: NSObject {
     }
 
     /// Numbers about the connection, for finding out why a picture is slow or blurry.
-    func report() async -> String? {
+    func report() async -> (text: String, sample: PictureSample)? {
         guard let items = await connection?.statistics().statistics.values else { return nil }
         func number(_ item: RTCStatistics?, _ key: String) -> Double {
             (item?.values[key] as? NSNumber)?.doubleValue ?? 0
@@ -146,18 +147,23 @@ final class PeerSession: NSObject {
         guard let last = lastReport else { return nil }
         let seconds = max(0.001, (video.timestamp_us - last.time) / 1_000_000)
         let newFrames = frames - last.frames
-        return String(
+        let sample = PictureSample(
+            target: number(video, "targetBitrate") / 1_000_000,
+            coarseness: newFrames > 0 ? (quality - last.quality) / newFrames : 0,
+            offered: (offered - last.offered) / seconds, sent: newFrames / seconds)
+        let text = String(
             format: "%.0f of %.0f fps, sent %.2f Mbps, target %.2f, available %.2f, qp %.0f, rtt %.0f ms, "
                 + "lost %.1f%%, resent %.0f, keyframes %.0f, limited by %@, route %@",
-            newFrames / seconds, (offered - last.offered) / seconds, (bytes - last.bytes) * 8 / seconds / 1_000_000,
-            number(video, "targetBitrate") / 1_000_000,
+            sample.sent, sample.offered, (bytes - last.bytes) * 8 / seconds / 1_000_000,
+            sample.target,
             number(route, "availableOutgoingBitrate") / 1_000_000,
-            newFrames > 0 ? (quality - last.quality) / newFrames : 0,
+            sample.coarseness,
             number(route, "currentRoundTripTime") * 1000, number(remote, "fractionLost") * 100,
             number(video, "retransmittedPacketsSent"), number(video, "keyFramesEncoded"),
             video.values["qualityLimitationReason"] as? String ?? "?",
             // Only the kind. The address itself does not belong in a log.
             ip.isEmpty ? "?" : LocalAddress.isTailscale(ip) ? "Tailscale" : "home")
+        return (text, sample)
     }
 
     func use(_ settings: StreamSettings) {

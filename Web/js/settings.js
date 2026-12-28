@@ -17,6 +17,25 @@ export function saveMode(mode) {
   }
 }
 
+const QUALITY = "thumbdesk.quality";
+
+export function savedQuality() {
+  try {
+    const saved = localStorage.getItem(QUALITY);
+    return ["sharp", "smooth"].includes(saved) ? saved : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function saveQuality(quality) {
+  try {
+    localStorage.setItem(QUALITY, quality);
+  } catch {
+    // Not important enough to mention.
+  }
+}
+
 const VIEW = "thumbdesk.view";
 
 /** The zoom, in this tab only. iOS often throws away a page that was in the background. */

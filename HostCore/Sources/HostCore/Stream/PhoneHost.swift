@@ -56,6 +56,10 @@ public final class PhoneHost {
     @ObservationIgnored private var isUpdatingAddresses = false
     @ObservationIgnored private var needsAddressUpdate = false
     @ObservationIgnored private var session: PeerSession?
+    @ObservationIgnored private var choice = PictureChoice()
+    @ObservationIgnored private var startRate = StartRate()
+    /// The speed test compares fixed settings.
+    @ObservationIgnored private var isComparing = false
     @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private let log = Logger(subsystem: "app.thumbdesk.mac", category: "stream")
 
@@ -158,7 +162,7 @@ public final class PhoneHost {
         guard let phone = phones.phone(withKey: key) else { throw RequestError.wrongKey }
         capturer.refreshPermission()
         guard !capturer.state.isMissingAccess else { throw RequestError.permission }
-        let new = PeerSession(frames: capturer.frames) { [weak self] session, event in
+        let new = PeerSession(frames: capturer.frames, startMbps: startRate.mbps()) { [weak self] session, event in
             self?.handle(event, from: session)
         }
         do {
@@ -168,6 +172,7 @@ public final class PhoneHost {
             session?.close(.replaced)
             letGo()
             stopReporting()
+            choice = PictureChoice()
             endTest()
             session = new
             phoneID = phone.id
@@ -238,7 +243,12 @@ public final class PhoneHost {
         case .tune(let settings):
             log.notice(
                 "Settings: \(settings.size) wide, \(settings.fps) fps, \(settings.mbps) Mbps")
+            isComparing = true
             use(settings)
+        case .mode(let mode):
+            guard mode != choice.mode else { return }
+            choice = PictureChoice(mode: mode)
+            if !isComparing { use(choice.settings) }
         case .view(let region): capturer.quality.region = region
         case .result(let result):
             log.notice(
@@ -289,7 +299,9 @@ public final class PhoneHost {
     }
 
     private func use(_ settings: StreamSettings) {
-        capturer.quality = CaptureQuality(maxLongSide: settings.size, fps: settings.fps)
+        // Keeps the part that the phone has zoomed in on.
+        capturer.quality = CaptureQuality(
+            maxLongSide: settings.size, fps: settings.fps, region: capturer.quality.region)
         session?.use(settings)
     }
 
@@ -302,7 +314,9 @@ public final class PhoneHost {
     /// Clears the test from the Mac's screen and goes back to the normal settings.
     private func endTest() {
         testScreen?.hideAll()
-        use(.standard)
+        isComparing = false
+        capturer.quality.region = .full
+        use(choice.settings)
     }
 
     private func logEncoder(of session: PeerSession) async {
@@ -326,9 +340,21 @@ public final class PhoneHost {
             // The screen needs a moment to turn on for a phone that just connected.
             secondsWithoutScreen = capturer.state == .paused ? secondsWithoutScreen + 1 : 0
             session.status = MacStatus(locked: isLocked(), dark: secondsWithoutScreen > 3)
-            if let report = await session.report() { log.notice("\(report, privacy: .public)") }
+            if let report = await session.report(), session === self.session {
+                log.notice("\(report.text, privacy: .public)")
+                adapt(to: report.sample)
+            }
             try? await Task.sleep(for: .seconds(1))
         }
+    }
+
+    private func adapt(to sample: PictureSample) {
+        startRate.remember(sample.target)
+        guard !isComparing, choice.update(sample) else { return }
+        let settings = choice.settings
+        log.notice(
+            "Picture: \(settings.size) wide, \(settings.fps) fps, for \(sample.target, format: .fixed(precision: 2)) Mbps")
+        use(settings)
     }
 
     /// The Mac's address changes when it joins another network.

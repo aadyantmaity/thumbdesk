@@ -27,6 +27,8 @@ enum PhoneMessage: Equatable {
     /// Show or hide the moving test page.
     case test(isOn: Bool)
     case tune(StreamSettings)
+    /// What matters most when the connection is weak.
+    case mode(PictureMode)
     /// The part of the display the phone shows now.
     case view(CaptureRegion)
     case mouse(MouseCommand)
@@ -69,6 +71,11 @@ enum PhoneMessage: Equatable {
                 (1...50).contains(body.mbps)
             else { throw Refused() }
             self = .tune(StreamSettings(size: body.size, fps: body.fps, mbps: body.mbps))
+        case "mode":
+            guard let mode = PictureMode(rawValue: try decoder.decode(Mode.self, from: data).mode) else {
+                throw Refused()
+            }
+            self = .mode(mode)
         case "view":
             let body = try decoder.decode(View.self, from: data)
             // A little slack, because the phone rounds.
@@ -183,6 +190,7 @@ enum PhoneMessage: Equatable {
     private struct Do: Decodable { var `do`: String }
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
+    private struct Mode: Decodable { var mode: String }
     private struct Test: Decodable { var on: Bool }
     private struct View: Decodable { var x, y, w, h: Double }
     private struct Tune: Decodable { var size, fps, mbps: Int }

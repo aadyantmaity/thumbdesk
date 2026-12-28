@@ -7,7 +7,16 @@ import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
 import { followKeyboard, Screen } from "./screen.js";
-import { savedMode, savedSwitch, savedView, saveMode, saveSwitch, saveView } from "./settings.js";
+import {
+  savedMode,
+  savedQuality,
+  savedSwitch,
+  savedView,
+  saveMode,
+  saveQuality,
+  saveSwitch,
+  saveView,
+} from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
 
 const video = document.querySelector("#screen");
@@ -126,6 +135,23 @@ for (const button of modeButtons) {
 }
 setMode(savedMode());
 
+let quality = savedQuality();
+const qualityButtons = document.querySelectorAll("#qualities button");
+function showQuality() {
+  for (const button of qualityButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.quality === quality));
+  }
+}
+for (const button of qualityButtons) {
+  button.onclick = () => {
+    quality = button.dataset.quality;
+    saveQuality(quality);
+    showQuality();
+    connection?.send({ t: "mode", mode: quality });
+  };
+}
+showQuality();
+
 const entry = document.querySelector("#code");
 entry.addEventListener("input", () => {
   const typed = codeFromTyping(entry.value);
@@ -216,7 +242,10 @@ function start() {
   keeper.connecting();
   connection = connect({
     key,
-    onOpen: () => keeper.live(),
+    onOpen() {
+      keeper.live();
+      connection.send({ t: "mode", mode: quality });
+    },
     onStream(stream) {
       video.srcObject = stream;
       setLowBuffer(connection.pc);
