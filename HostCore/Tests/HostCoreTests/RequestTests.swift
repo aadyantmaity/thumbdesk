@@ -124,6 +124,11 @@ struct RequestTests {
         #expect(try await send("POST", "/").status == 405)
     }
 
+    @Test func theHomeScreenIconIsServed() throws {
+        let icon = try #require(try WebPage(directory: webDirectory).files["/icon.png"])
+        #expect(icon.type == "image/png" && icon.data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    }
+
     @MainActor @Test func theServerFollowsTheAddressesAndKeepsItsPort() async throws {
         let page = try WebPage(directory: webDirectory)
         let make = { RequestHandler(page: page, host: $0, limit: FailureLimit(), api: api) }

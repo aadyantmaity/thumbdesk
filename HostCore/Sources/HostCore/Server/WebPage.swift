@@ -11,11 +11,13 @@ struct WebPage: Sendable {
 
     private static let types = [
         "html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
-        "js": "text/javascript; charset=utf-8",
+        "js": "text/javascript; charset=utf-8", "png": "image/png",
     ]
 
     init(directory: URL) throws {
         try add("index.html", in: directory)
+        // For the Home Screen.
+        try add("icon.png", in: directory)
         for folder in ["css", "js"] {
             let names = try FileManager.default.contentsOfDirectory(
                 atPath: directory.appending(path: folder).path)

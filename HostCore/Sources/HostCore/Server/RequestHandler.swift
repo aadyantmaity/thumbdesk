@@ -108,7 +108,7 @@ struct RequestHandler: Sendable {
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy":
-                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; "
+                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
                     + "media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'; "
                     + "frame-ancestors 'none'",
             ],
