@@ -34,7 +34,7 @@ private struct MenuContent: View {
             Button("Allow Screen Recording…") { controller.showPermissionWindow() }
         }
         if !controller.host.controlPermission.isAllowed {
-            Button("Allow Mouse Control…") { controller.showControlWindow() }
+            Button("Allow Mouse and Keyboard…") { controller.showControlWindow() }
         }
         if controller.host.isPhoneConnected {
             Button("Disconnect iPhone") { controller.host.disconnect() }

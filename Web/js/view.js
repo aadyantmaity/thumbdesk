@@ -82,6 +82,24 @@ export function reveal(view, position, stage, shape) {
   return move(view, { from: point, to, factor: 1 }, stage, shape);
 }
 
+/** Text on the Mac is about this tall, as a part of the display, if the Mac does not say. */
+const LINE = 0.018;
+/** Height of a line that is comfortable to read on the phone, in points. */
+const READABLE = 14;
+
+/** The spot to look at while typing: the cursor, or the start of the field, or the mouse pointer. */
+export function typingSpot({ editing, x, y, w, h, caret }) {
+  if (caret) return { x: caret.x, y: caret.y + caret.h / 2 };
+  return editing ? { x: x + Math.min(w / 2, 0.15), y: y + Math.min(h / 2, 0.05) } : { x, y };
+}
+
+/** Zooms in until text is readable, with the spot in the middle. Never zooms out. */
+export function zoomToTyping(view, place, stage, shape) {
+  const line = limit(place.caret?.h || LINE, LINE / 2, LINE * 3);
+  const zoom = Math.max(view.zoom, limit(READABLE / (line * fit(stage, shape).height), 1, 4));
+  return keepInside({ zoom, ...typingSpot(place) }, stage, shape);
+}
+
 /** The part of the display on the stage, as a region: `x`, `y`, `w`, `h` from 0 to 1. */
 export function visibleRegion(view, stage, shape) {
   const start = toDisplay({ x: 0, y: 0 }, view, stage, shape);

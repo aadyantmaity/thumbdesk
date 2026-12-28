@@ -30,7 +30,7 @@ body {
   width: 100%;
   height: var(--height, 100%);
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
@@ -169,6 +169,10 @@ body {
   background: rgb(0 0 0 / 80%);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+#stats,
+#result {
   white-space: pre-line;
 }
 
@@ -181,7 +185,6 @@ body {
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0;
-  white-space: normal;
 }
 
 #bar button[hidden],
@@ -202,7 +205,7 @@ body {
 }
 
 #bar button {
-  padding: 0 12px;
+  padding: 0 10px;
   white-space: nowrap;
 }
 
@@ -222,4 +225,115 @@ body {
   font-size: 15px;
   text-align: center;
   pointer-events: none;
+}
+
+/* The iPhone's keyboard types in here. It has to be on screen, or Safari scrolls to it.
+   Text under 16px makes Safari zoom in. */
+#field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  resize: none;
+  pointer-events: none;
+}
+
+#type svg {
+  display: block;
+}
+
+#panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+#panel input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+/* While typing, the Mac's keys take the place of the bar. */
+.typing #bar {
+  display: none;
+}
+
+#keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+}
+
+#keys[hidden] {
+  display: none;
+}
+
+#keys div {
+  display: flex;
+  gap: 4px;
+}
+
+#keys button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #2c2c2e;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#keys div:first-child button {
+  flex-basis: 0;
+}
+
+#keys button:active {
+  background: #545456;
+}
+
+#keys button[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+}
+
+#keys button.locked {
+  box-shadow: inset 0 -4px #0a84ff;
+}
+
+/* Sideways there is little height, so all keys share one row under the picture. */
+@media (orientation: landscape) {
+  .typing #app {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  #keys {
+    flex-direction: row;
+  }
+
+  #keys div {
+    flex: 1 1 auto;
+  }
+
+  #keys button {
+    min-height: 38px;
+    padding: 0 4px;
+  }
 }

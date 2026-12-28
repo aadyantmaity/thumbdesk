@@ -16,3 +16,20 @@ export function saveMode(mode) {
     // Not important enough to mention.
   }
 }
+
+/** Switches are on until somebody turns them off. */
+export function savedSwitch(name) {
+  try {
+    return localStorage.getItem(`thumbdesk.${name}`) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveSwitch(name, isOn) {
+  try {
+    localStorage.setItem(`thumbdesk.${name}`, isOn ? "on" : "off");
+  } catch {
+    // Not important enough to mention.
+  }
+}

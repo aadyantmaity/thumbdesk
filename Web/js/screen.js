@@ -1,4 +1,4 @@
-import { changeStage, contains, fit, keepInside, move, reveal, toDisplay, visibleRegion, WHOLE } from "./view.js";
+import { changeStage, contains, fit, keepInside, move, reveal, toDisplay, typingSpot, visibleRegion, WHOLE, zoomToTyping } from "./view.js";
 
 const EVERYTHING = { x: 0, y: 0, w: 1, h: 1 };
 /** Asking for another part costs a whole new picture, so wait until the fingers rest. */
@@ -23,6 +23,8 @@ export class Screen {
   #askedAt = 0;
   #timer;
   #isPaused = false;
+  /** Where text goes while the keyboard is open, as the Mac described it. */
+  #typing = null;
 
   constructor({ stage, video, backdrop, onAsk, onZoom = () => {} }) {
     Object.assign(this, { stage, video, backdrop, onAsk, onZoom });
@@ -55,7 +57,20 @@ export class Screen {
 
   /** Zooms and drags the view. See `move` in view.js. */
   move(change) {
+    // The person looks somewhere else now. The next change in the text brings the view back.
+    this.#typing = null;
     this.#show(move(this.#view, change, this.#stage, this.#shape));
+  }
+
+  /** Shows where the text goes. Zooms in for a new field, and only follows after that. */
+  showTyping(place, { isNew }) {
+    this.#typing = place;
+    if (isNew) this.#show(zoomToTyping(this.#view, place, this.#stage, this.#shape));
+    else this.reveal(typingSpot(place));
+  }
+
+  stopTyping() {
+    this.#typing = null;
   }
 
   reveal(position) {
@@ -111,6 +126,8 @@ export class Screen {
     const view = changeStage(this.#view, this.#stage, stage, this.#shape);
     this.#stage = stage;
     this.#show(view);
+    // The keyboard takes half of the stage while it opens.
+    if (this.#typing) this.reveal(typingSpot(this.#typing));
   }
 
   #matchPicture() {

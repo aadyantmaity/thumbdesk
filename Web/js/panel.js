@@ -42,6 +42,10 @@ export class Panel {
     if (!connection) this.#setOpen(false);
   }
 
+  close() {
+    this.#setOpen(false);
+  }
+
   #setOpen(isOpen) {
     $("panel").hidden = !isOpen;
     $("stats-toggle").setAttribute("aria-expanded", String(isOpen));

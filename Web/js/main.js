@@ -1,10 +1,11 @@
 import { canRetry, codeFromHash, deviceName, messageFor, pair, savedKey } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
+import { Keyboard } from "./keyboard.js";
 import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
 import { followKeyboard, Screen } from "./screen.js";
-import { savedMode, saveMode } from "./settings.js";
+import { savedMode, savedSwitch, saveMode, saveSwitch } from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
 
 const video = document.querySelector("#screen");
@@ -25,14 +26,54 @@ const screen = new Screen({
 const mouse = new Mouse({
   screen,
   send: (message) => connection?.send(message),
-  onBlocked: () =>
-    showHint("To click and scroll, allow mouse control on your Mac: click the Thumbdesk icon, then Allow Mouse Control."),
+  onBlocked: explainPermission,
+  takeModifiers: () => keyboard.modifiers.take(),
+  onPress: () => keyboard.reset(),
 });
+const typeButton = document.querySelector("#type");
+const keyboard = new Keyboard({
+  field: document.querySelector("#field"),
+  keys: document.querySelector("#keys"),
+  send: (message) => connection?.send(message),
+  onBlocked: explainPermission,
+  onChange(isOpen) {
+    document.documentElement.classList.toggle("typing", isOpen);
+    typedField = undefined;
+    if (isOpen) panel.close();
+    else screen.stopTyping();
+  },
+});
+typeButton.onclick = () => keyboard.open();
+/** The number of the Mac's text field that the view went to. */
+let typedField;
+const follow = document.querySelector("#follow");
+follow.checked = savedSwitch("follow");
+follow.onchange = () => saveSwitch("follow", follow.checked);
+const correct = document.querySelector("#correct");
+correct.checked = keyboard.correctsText = savedSwitch("correct");
+correct.onchange = () => {
+  keyboard.correctsText = correct.checked;
+  saveSwitch("correct", correct.checked);
+};
+
+function showTyping(message) {
+  if (message.t !== "focus" || !keyboard.isOpen || !follow.checked) return;
+  // Without a field the view goes to the mouse pointer.
+  const field = message.field ?? 0;
+  screen.showTyping(message, { isNew: field !== typedField });
+  typedField = field;
+}
+
+function explainPermission() {
+  showHint(
+    "To control your Mac, allow it there first: click the Thumbdesk icon, then Allow Mouse and Keyboard.",
+  );
+}
 const endGesture = watchGestures(stage, mouse.gestures);
 const panel = new Panel({
   onTest(isRunning) {
     endGesture();
-    mouse.isPaused = isRunning;
+    mouse.isPaused = keyboard.isPaused = isRunning;
     screen.pause(isRunning);
   },
 });
@@ -80,6 +121,7 @@ function fail(reason) {
   video.srcObject = null;
   endGesture();
   mouse.reset();
+  stopTyping();
   panel.use(null);
   if (reason === "wrong-key") {
     // The Mac removed this phone. A code scanned just now can approve it again.
@@ -88,6 +130,12 @@ function fail(reason) {
     if (code) return start();
   }
   show(messageFor(reason), canRetry(reason) ? { button: "Try Again", onPress: start } : {});
+}
+
+function stopTyping() {
+  keyboard.close();
+  keyboard.isAllowed = false;
+  typeButton.hidden = true;
 }
 
 /** Takes the code out of the address, so it is not kept in the history or shared by accident. */
@@ -118,6 +166,7 @@ function start() {
   pairing?.abort();
   connection?.close();
   mouse.reset();
+  stopTyping();
   screen.restart();
   if (!key) return code ? approve() : fail("no-key");
   show("Connecting to your Mac…");
@@ -136,6 +185,8 @@ function start() {
     onMessage(message) {
       screen.handle(message);
       mouse.handle(message);
+      keyboard.handle(message);
+      showTyping(message);
       test?.handle(message);
     },
     onEnd: fail,
@@ -148,6 +199,7 @@ video.addEventListener("playing", () => {
   // The key still works, so the code is not needed.
   code = null;
   panel.use({ pc: connection.pc, test });
+  typeButton.hidden = false;
   screen.refresh();
 });
 // A newly scanned code can open in a tab that is already on this page.

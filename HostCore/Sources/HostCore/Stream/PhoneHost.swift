@@ -41,6 +41,9 @@ public final class PhoneHost {
     /// Called when a phone connects but can not use the mouse yet.
     @ObservationIgnored public var onMissingControl: (() -> Void)?
     @ObservationIgnored private let mouse: MouseController
+    @ObservationIgnored private let keyboard: KeyboardController
+    @ObservationIgnored private let findField: @MainActor () async -> TextField?
+    @ObservationIgnored private var focusWatch: Task<Void, Never>?
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var phoneID: UUID?
     @ObservationIgnored private var codeTimer: Task<Void, Never>?
@@ -52,18 +55,24 @@ public final class PhoneHost {
 
     /// With `isDryRun`, the phone's input is only logged, by kind.
     public convenience init(capturer: ScreenCapturer, isDryRun: Bool = false) {
+        let finder = TextFieldFinder()
         self.init(
             capturer: capturer, store: .keychain(),
             mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun)),
+            keyboard: KeyboardController(system: KeyboardPoster.system(isDryRun: isDryRun)),
+            findField: { await finder.find() },
             controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission())
     }
 
     init(
         capturer: ScreenCapturer, store: PhoneStore, mouse: MouseController,
+        keyboard: KeyboardController, findField: @escaping @MainActor () async -> TextField?,
         controlPermission: ControlPermission
     ) {
         self.capturer = capturer
         self.mouse = mouse
+        self.keyboard = keyboard
+        self.findField = findField
         self.controlPermission = controlPermission
         phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
@@ -90,7 +99,7 @@ public final class PhoneHost {
     }
 
     public func disconnect() {
-        mouse.release()
+        letGo()
         session?.close()
         session = nil
         phoneID = nil
@@ -152,7 +161,7 @@ public final class PhoneHost {
             // The phone may have been removed in the meantime.
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close()
-            mouse.release()
+            letGo()
             endTest()
             session = new
             phoneID = phone.id
@@ -192,6 +201,12 @@ public final class PhoneHost {
                 let place = mouse.position
                 session.send(Data(#"{"v":1,"t":"cursor","x":\#(place.x),"y":\#(place.y)}"#.utf8))
             }
+        case .key(let command):
+            guard isPhoneConnected, controlPermission.isAllowed else { return }
+            keyboard.handle(command)
+        case .typing(let isOn):
+            focusWatch?.cancel()
+            focusWatch = isOn ? Task { await watchFocus(for: session) } : nil
         case .flash(let number):
             if let position = testScreen?.flash(isOdd: number % 2 == 1) { session.send(position.message) }
         case .test(let isOn):
@@ -207,6 +222,29 @@ public final class PhoneHost {
         }
     }
 
+    /// Nothing may stay pressed, or be typed later, when the phone is gone.
+    private func letGo() {
+        mouse.release()
+        keyboard.stop()
+        focusWatch?.cancel()
+        focusWatch = nil
+    }
+
+    /// While the phone's keyboard is open, says where the text goes, so the phone can show it.
+    private func watchFocus(for session: PeerSession) async {
+        var last: FocusMessage?
+        while !Task.isCancelled, session === self.session {
+            if controlPermission.isAllowed {
+                let field = await findField()
+                guard !Task.isCancelled, session === self.session else { return }
+                let message = FocusMessage(field: field, display: mouse.display, pointer: mouse.pointer)
+                if message != last { session.send(message.data) }
+                last = message
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
     private func use(_ settings: StreamSettings) {
         capturer.quality = CaptureQuality(maxLongSide: settings.size, fps: settings.fps)
         session?.use(settings)
@@ -215,7 +253,7 @@ public final class PhoneHost {
     private func updateControl(of session: PeerSession) {
         controlPermission.refresh()
         session.isControlAllowed = controlPermission.isAllowed
-        if !controlPermission.isAllowed { mouse.release() }
+        if !controlPermission.isAllowed { letGo() }
     }
 
     /// Clears the test from the Mac's screen and goes back to the normal settings.

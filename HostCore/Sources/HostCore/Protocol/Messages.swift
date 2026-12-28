@@ -30,6 +30,9 @@ enum PhoneMessage: Equatable {
     /// The part of the display the phone shows now.
     case view(CaptureRegion)
     case mouse(MouseCommand)
+    case key(KeyCommand)
+    /// The phone's keyboard opened or closed.
+    case typing(isOn: Bool)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
     case result(SpeedResult)
 
@@ -75,11 +78,32 @@ enum PhoneMessage: Equatable {
         case "click":
             let body = try decoder.decode(Click.self, from: data)
             guard (1...3).contains(body.n) else { throw Refused() }
-            self = .mouse(.click(body.b, count: body.n, at: try Self.optionalPosition(in: data)))
+            self = .mouse(
+                .click(
+                    body.b, count: body.n, at: try Self.optionalPosition(in: data),
+                    try Self.modifiers(body.mods ?? [])))
         case "press":
             self = .mouse(.press(at: try Self.optionalPosition(in: data)))
         case "release": self = .mouse(.release)
         case "alive": self = .mouse(.stillHere)
+        case "key":
+            let body = try decoder.decode(Key.self, from: data)
+            let modifiers = try Self.modifiers(body.mods)
+            if let special = KeyCommand.Special(rawValue: body.key) {
+                self = .key(.special(special, modifiers))
+            } else {
+                guard body.key.count == 1, let character = body.key.first, Self.isTypable(body.key) else {
+                    throw Refused()
+                }
+                self = .key(.character(character, modifiers))
+            }
+        case "edit":
+            let body = try decoder.decode(Edit.self, from: data)
+            guard (0...1000).contains(body.delete), Self.isTypable(body.s.filter { $0 != "\n" && $0 != "\t" })
+            else { throw Refused() }
+            self = .key(.edit(delete: body.delete, text: body.s))
+        case "typing":
+            self = .typing(isOn: try decoder.decode(Test.self, from: data).on)
         case "result":
             let body = try decoder.decode(SpeedResult.self, from: data)
             // The label goes into the log, so it must not be able to hold anything else.
@@ -117,8 +141,23 @@ enum PhoneMessage: Equatable {
         return CGVector(dx: x, dy: y)
     }
 
+    private static func modifiers(_ names: [String]) throws -> KeyModifiers {
+        guard names.count <= 4 else { throw Refused() }
+        return try names.reduce(into: []) { all, name in
+            guard let modifier = KeyModifiers.names[name] else { throw Refused() }
+            all.insert(modifier)
+        }
+    }
+
+    /// Control characters do things in some apps that nobody typed.
+    private static func isTypable(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }
+    }
+
+    private struct Key: Decodable { var key: String; var mods: [String] }
+    private struct Edit: Decodable { var delete: Int; var s: String }
     private struct Place: Decodable { var x, y: Double? }
-    private struct Click: Decodable { var b: MouseCommand.Button; var n: Int }
+    private struct Click: Decodable { var b: MouseCommand.Button; var n: Int; var mods: [String]? }
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
     private struct Test: Decodable { var on: Bool }

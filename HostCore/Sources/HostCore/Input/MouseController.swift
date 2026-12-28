@@ -9,7 +9,7 @@ enum MouseCommand: Equatable {
     case moveTo(CGPoint)
     case moveBy(CGVector)
     /// `count` is 2 for the second click of a double-click. Without a position, it clicks at the cursor.
-    case click(Button, count: Int, at: CGPoint?)
+    case click(Button, count: Int, at: CGPoint?, KeyModifiers = [])
     case press(at: CGPoint?)
     case release
     /// Content follows the finger: positive is right and down.
@@ -22,8 +22,8 @@ enum MouseCommand: Equatable {
 enum MouseEvent: Equatable {
     case move(CGPoint, by: CGVector)
     case drag(CGPoint, by: CGVector)
-    case down(MouseCommand.Button, CGPoint, count: Int)
-    case up(MouseCommand.Button, CGPoint, count: Int)
+    case down(MouseCommand.Button, CGPoint, count: Int, KeyModifiers = [])
+    case up(MouseCommand.Button, CGPoint, count: Int, KeyModifiers = [])
     case scroll(x: Int32, y: Int32)
 
     /// For the log. Says nothing about where or what.
@@ -31,8 +31,8 @@ enum MouseEvent: Equatable {
         switch self {
         case .move: "move"
         case .drag: "drag"
-        case .down(let button, _, let count): "\(button.rawValue) down \(count)"
-        case .up(let button, _, let count): "\(button.rawValue) up \(count)"
+        case .down(let button, _, let count, _): "\(button.rawValue) down \(count)"
+        case .up(let button, _, let count, _): "\(button.rawValue) up \(count)"
         case .scroll: "scroll"
         }
     }
@@ -69,12 +69,12 @@ final class MouseController {
         case .moveBy(let distance):
             let size = system.display().size, from = cursor
             move(to: CGPoint(x: from.x + distance.dx * size.width, y: from.y + distance.dy * size.height))
-        case .click(let button, let count, let position):
+        case .click(let button, let count, let position, let modifiers):
             release()
             if let position { move(to: point(position)) }
             let place = keepOnDisplay(cursor)
-            system.post(.down(button, place, count: count))
-            system.post(.up(button, place, count: count))
+            system.post(.down(button, place, count: count, modifiers))
+            system.post(.up(button, place, count: count, modifiers))
         case .press(let position):
             release()
             if let position { move(to: point(position)) }
@@ -95,6 +95,10 @@ final class MouseController {
         isHolding = false
         system.post(.up(.left, cursor, count: 1))
     }
+
+    /// For the phone, when no text field is known.
+    var pointer: CGPoint { cursor }
+    var display: CGRect { system.display() }
 
     /// The cursor on the shared display, from 0 to 1.
     var position: CGPoint {

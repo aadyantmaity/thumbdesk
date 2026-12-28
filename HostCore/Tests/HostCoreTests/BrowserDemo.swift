@@ -68,6 +68,22 @@ struct BrowserDemo {
                     },
                     display: { CGRect(x: 0, y: 0, width: 1470, height: 956) }, cursor: { pretendCursor },
                     schedule: system.schedule)),
+            // The demo's text is not private, so it is printed.
+            keyboard: KeyboardController(
+                system: KeyboardController.System(
+                    post: { event in
+                        print("KEY \(event)")
+                        fflush(stdout)
+                    },
+                    find: KeyLayout.stroke,
+                    pause: { try? await Task.sleep(for: .milliseconds(8)) })),
+            findField: {
+                environment["THUMBDESK_DEMO_FIELD"] == "0"
+                    ? nil
+                    : TextField(
+                        number: 1, frame: CGRect(x: 900, y: 600, width: 400, height: 60),
+                        caret: CGRect(x: 960, y: 610, width: 1, height: 17))
+            },
             controlPermission: ControlPermission(check: {
                 environment["THUMBDESK_DEMO_CONTROL"] != "0"
             }))

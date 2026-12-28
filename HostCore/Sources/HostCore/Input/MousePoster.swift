@@ -1,20 +1,24 @@
 import CoreGraphics
 import os
 
-/// Sends mouse events to macOS.
+/// Marks our events, so macOS can tell them from the Mac's own mouse and keyboard.
 @MainActor
-enum MousePoster {
-    private static let source: CGEventSource? = {
+enum EventSource {
+    static let shared: CGEventSource? = {
         let source = CGEventSource(stateID: .hidSystemState)
         // Otherwise the Mac's own mouse and keyboard stop for a moment after each of our events.
         source?.localEventsSuppressionInterval = 0
         return source
     }()
+}
 
+/// Sends mouse events to macOS.
+@MainActor
+enum MousePoster {
     static func event(for event: MouseEvent) -> CGEvent? {
         func mouse(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton = .left) -> CGEvent? {
             let event = CGEvent(
-                mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+                mouseEventSource: EventSource.shared, mouseType: type, mouseCursorPosition: point, mouseButton: button)
             // Keys held on the Mac must not turn a tap into a Command-click.
             event?.flags = []
             return event
@@ -25,23 +29,30 @@ enum MousePoster {
             event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(distance.dy.rounded()))
             return event
         }
-        func button(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton, _ count: Int) -> CGEvent? {
+        func button(
+            _ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton, _ count: Int, _ modifiers: KeyModifiers
+        ) -> CGEvent? {
             let event = mouse(type, point, button)
             // Without this, apps see two single clicks instead of a double-click.
             event?.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+            event?.flags = modifiers.flags
             return event
         }
         switch event {
         case .move(let point, let distance): return moving(.mouseMoved, point, distance)
         case .drag(let point, let distance): return moving(.leftMouseDragged, point, distance)
-        case .down(.left, let point, let count): return button(.leftMouseDown, point, .left, count)
-        case .up(.left, let point, let count): return button(.leftMouseUp, point, .left, count)
-        case .down(.right, let point, let count): return button(.rightMouseDown, point, .right, count)
-        case .up(.right, let point, let count): return button(.rightMouseUp, point, .right, count)
+        case .down(.left, let point, let count, let modifiers):
+            return button(.leftMouseDown, point, .left, count, modifiers)
+        case .up(.left, let point, let count, let modifiers):
+            return button(.leftMouseUp, point, .left, count, modifiers)
+        case .down(.right, let point, let count, let modifiers):
+            return button(.rightMouseDown, point, .right, count, modifiers)
+        case .up(.right, let point, let count, let modifiers):
+            return button(.rightMouseUp, point, .right, count, modifiers)
         case .scroll(let x, let y):
             // The vertical wheel comes first. Positive moves the content down and to the right.
             let event = CGEvent(
-                scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x,
+                scrollWheelEvent2Source: EventSource.shared, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x,
                 wheel3: 0)
             event?.flags = []
             return event

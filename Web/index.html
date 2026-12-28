@@ -15,6 +15,8 @@
         <p id="hint" role="status" hidden></p>
       </div>
       <div id="panel" hidden>
+        <label><input id="follow" type="checkbox"> Zoom to where I type</label>
+        <label><input id="correct" type="checkbox"> Correct what I type</label>
         <p id="stats">Measuring…</p>
         <div class="buttons">
           <button id="test" type="button">Test Delay</button>
@@ -22,13 +24,40 @@
         </div>
         <p id="result" role="status"></p>
       </div>
+      <textarea id="field" rows="1" aria-label="Type on your Mac"></textarea>
+      <div id="keys" role="group" aria-label="Mac keys" hidden>
+        <div>
+          <button type="button" data-mod="cmd" aria-pressed="false" aria-label="Command">⌘</button>
+          <button type="button" data-mod="opt" aria-pressed="false" aria-label="Option">⌥</button>
+          <button type="button" data-mod="ctrl" aria-pressed="false" aria-label="Control">⌃</button>
+          <button type="button" data-mod="shift" aria-pressed="false" aria-label="Shift">⇧</button>
+          <button type="button" data-key="esc">Esc</button>
+          <button type="button" data-key="tab">Tab</button>
+          <button type="button" data-key="left" data-repeats aria-label="Left">←</button>
+          <button type="button" data-key="up" data-repeats aria-label="Up">↑</button>
+          <button type="button" data-key="down" data-repeats aria-label="Down">↓</button>
+          <button type="button" data-key="right" data-repeats aria-label="Right">→</button>
+        </div>
+        <div>
+          <button type="button" data-key="c" data-mods="cmd">Copy</button>
+          <button type="button" data-key="v" data-mods="cmd">Paste</button>
+          <button type="button" data-key="z" data-mods="cmd">Undo</button>
+          <button type="button" data-key="a" data-mods="cmd">Select All</button>
+          <button type="button" data-key="s" data-mods="cmd">Save</button>
+          <button type="button" data-key="delete" data-repeats aria-label="Delete">⌫</button>
+          <button type="button" data-close>Done</button>
+        </div>
+      </div>
       <div id="bar">
         <div id="modes" role="group" aria-label="How your finger works">
           <button type="button" data-mode="direct" aria-pressed="true">Direct</button>
           <button type="button" data-mode="trackpad" aria-pressed="false">Trackpad</button>
         </div>
         <button id="zoom-out" type="button" hidden>Zoom Out</button>
-        <button id="stats-toggle" type="button" aria-expanded="false" aria-controls="panel" hidden>Stats</button>
+        <button id="type" type="button" aria-label="Keyboard" hidden>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8.5 14h7"/></svg>
+        </button>
+        <button id="stats-toggle" type="button" aria-expanded="false" aria-controls="panel" hidden>More</button>
       </div>
     </div>
     <div id="notice" role="status">

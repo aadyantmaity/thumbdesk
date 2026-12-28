@@ -26,9 +26,10 @@ export class Mouse {
   #isHolding = false;
   #alive;
 
-  /** `screen` has `positionAt`, `sizeOfDisplay`, `move` and `reveal`. `onBlocked` explains why nothing happens. */
-  constructor({ send, screen, onBlocked, frames = globalThis }) {
-    Object.assign(this, { send, screen, onBlocked, frames });
+  /** `screen` has `positionAt`, `sizeOfDisplay`, `move` and `reveal`. `onBlocked` explains why nothing happens.
+   * `takeModifiers` gives held keys such as "cmd". `onPress` is told about every click and drag. */
+  constructor({ send, screen, onBlocked, takeModifiers = () => [], onPress = () => {}, frames = globalThis }) {
+    Object.assign(this, { send, screen, onBlocked, takeModifiers, onPress, frames });
   }
 
   get #isOn() {
@@ -92,7 +93,9 @@ export class Mouse {
     const target = this.#target(point);
     if (!target) return;
     this.#flush();
-    this.send({ t: "click", b: button, n: count, ...target });
+    const mods = this.takeModifiers();
+    this.send({ t: "click", b: button, n: count, ...target, ...(mods.length && { mods }) });
+    this.onPress();
   }
 
   #press(point) {
@@ -102,6 +105,7 @@ export class Mouse {
     if (!target) return;
     this.#flush();
     this.send({ t: "press", ...target });
+    this.onPress();
     this.#isHolding = true;
     clearInterval(this.#alive);
     this.#alive = setInterval(() => this.send({ t: "alive" }), STILL_HERE);

@@ -91,7 +91,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host.controlPermission.refresh()
         if controlWindow == nil {
             controlWindow = makeWindow(
-                title: "Mouse Control", style: [.titled, .closable],
+                title: "Mouse and Keyboard", style: [.titled, .closable],
                 content: ControlView(
                     permission: host.controlPermission,
                     close: { [weak self] in self?.controlWindow?.close() }))
