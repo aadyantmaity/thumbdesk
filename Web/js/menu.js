@@ -5,8 +5,8 @@ export class Menu {
   #hasAsked = false;
 
   /** `onSwitch` is told when something else comes to the front. */
-  constructor({ menu, opener, send, onBlocked, onSwitch, onLock }) {
-    Object.assign(this, { menu, opener, send, onBlocked, onSwitch, onLock });
+  constructor({ menu, opener, send, onBlocked, onSwitch }) {
+    Object.assign(this, { menu, opener, send, onBlocked, onSwitch });
     const find = (selector) => menu.querySelector(selector);
     this.main = find("#menu-main");
     this.settings = find("#settings");
@@ -85,7 +85,6 @@ export class Menu {
     if (!this.isAllowed) return this.#block();
     this.send({ t: "mac", do: action });
     this.#leave();
-    if (action === "lock") this.onLock();
   }
 
   #block() {

@@ -1,12 +1,13 @@
 import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
+import { Keeper } from "./keeper.js";
 import { Keyboard } from "./keyboard.js";
 import { Menu } from "./menu.js";
 import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
 import { connect } from "./rtc.js";
 import { followKeyboard, Screen } from "./screen.js";
-import { savedMode, savedSwitch, saveMode, saveSwitch } from "./settings.js";
+import { savedMode, savedSwitch, savedView, saveMode, saveSwitch, saveView } from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
 
 const video = document.querySelector("#screen");
@@ -71,7 +72,6 @@ const menu = new Menu({
   onBlocked: explainPermission,
   // The other app can be anywhere on the screen.
   onSwitch: () => screen.reset(),
-  onLock: () => showHint("Your Mac is locking. You may have to unlock it at the Mac."),
 });
 
 function explainPermission() {
@@ -139,31 +139,52 @@ function show(text, { button, onPress, asksCode = false } = {}) {
   action.hidden = !button;
   action.textContent = button ?? "";
   action.onclick = onPress ?? null;
+  // The last picture stays visible underneath. It also takes no touches, because this covers it.
+  notice.classList.toggle("clear", screen.hasPicture);
   notice.hidden = false;
 }
 
+/** The connection is over. Brings it back if that can work, and says why if it does not. */
 function fail(reason) {
-  video.srcObject = null;
-  endGesture();
-  mouse.reset();
-  stopTyping();
-  panel.use(null);
+  leave();
   if (reason === "wrong-key") {
     // The Mac removed this phone.
     key = null;
     savedKey.remove();
   }
-  show(messageFor(reason), {
-    ...(canRetry(reason) && { button: "Try Again", onPress: start }),
-    asksCode: needsCode(reason),
-  });
+  if (needsCode(reason)) {
+    screen.clear();
+    bar.hidden = true;
+  }
+  const isQuiet = reason === "lost" || (reason === "unreachable" && !keeper.isStuck);
+  if (isQuiet) showConnecting();
+  else {
+    show(messageFor(reason), {
+      ...(canRetry(reason) && { button: "Try Again", onPress: retry }),
+      asksCode: needsCode(reason),
+    });
+  }
+  keeper.ended(reason, canRetry(reason));
 }
 
-function stopTyping() {
+function showConnecting() {
+  show(screen.hasPicture ? "Reconnecting…" : "Connecting to your Mac…");
+}
+
+/** Lets go of the old connection and keeps only its last picture. */
+function leave() {
+  keepPicture();
+  screen.freeze();
+  connection?.close();
+  connection = null;
+  hasPicture = isLocked = isDark = false;
+  video.srcObject = null;
+  endGesture();
+  mouse.reset();
   menu.reset();
   keyboard.close();
   keyboard.isAllowed = false;
-  bar.hidden = true;
+  panel.use(null);
 }
 
 async function approve(code) {
@@ -173,35 +194,41 @@ async function approve(code) {
     savedKey.write(key);
     start();
   } catch (error) {
-    fail(error.code ?? "failed");
+    const reason = error.code ?? "failed";
+    if (key || !canRetry(reason)) return fail(reason);
+    // The Mac could not be asked, so the same code may still work.
+    show(messageFor(reason), { asksCode: true });
   }
 }
 
+function retry() {
+  showConnecting();
+  start();
+}
+
+/** Connects. The page keeps showing what it says until there is a picture. */
 function start() {
-  connection?.close();
-  mouse.reset();
-  stopTyping();
+  leave();
   screen.restart();
   if (!key) return fail("no-key");
-  show("Connecting to your Mac…");
+  keeper.connecting();
   connection = connect({
     key,
+    onOpen: () => keeper.live(),
     onStream(stream) {
       video.srcObject = stream;
       setLowBuffer(connection.pc);
-      // Safari can refuse to play by itself, for example in Low Power Mode.
-      video.play().catch((error) => {
-        if (error.name === "NotAllowedError") {
-          show("Your Mac’s screen is ready.", { button: "Show Screen", onPress: () => video.play() });
-        }
-      });
+      play();
     },
     onMessage(message) {
+      keeper.heard();
+      isOld = false;
       screen.handle(message);
       mouse.handle(message);
       keyboard.handle(message);
       menu.handle(message);
       showTyping(message);
+      handleStatus(message);
       test?.handle(message);
     },
     onEnd: fail,
@@ -209,15 +236,106 @@ function start() {
   test = new SpeedTest({ pc: connection.pc, video, send: connection.send, regionOf: () => screen.region });
 }
 
-video.addEventListener("playing", () => {
+function play() {
+  // Safari can refuse to play by itself, for example in Low Power Mode.
+  video.play().catch((error) => {
+    if (error.name === "NotAllowedError") {
+      show("Your Mac’s screen is ready.", { button: "Show Screen", onPress: () => video.play() });
+    }
+  });
+}
+
+/** Whether this connection has shown a picture yet. */
+let hasPicture = false;
+/** After a break the video can be blank, until the Mac answers again. */
+let isOld = false;
+
+function keepPicture() {
+  if (hasPicture && !isOld && !isDark) screen.keepPicture();
+}
+
+let isLocked = false;
+let isDark = false;
+
+/** Says what the picture cannot say itself. */
+function handleStatus({ t, locked, dark }) {
+  if (t !== "status") return;
+  if (locked && !isLocked) {
+    showHint("Your Mac is locked. If you can’t unlock it here, unlock it at the Mac.");
+  }
+  isLocked = locked;
+  if (dark === isDark) return;
+  if (dark) keepPicture();
+  isDark = dark;
+  if (dark) {
+    endGesture();
+    screen.freeze();
+    show(messageFor("dark"), { button: "Try Again", onPress: retry });
+  } else if (hasPicture) showPicture();
+}
+
+function showPicture() {
+  screen.thaw();
   notice.hidden = true;
+}
+
+const keeper = new Keeper({
+  connect: start,
+  ping: () => connection?.send({ t: "ping" }) ?? false,
+  onSlow(isSlow) {
+    if (!hasPicture || isDark) return;
+    if (!isSlow) return showPicture();
+    endGesture();
+    keepPicture();
+    screen.freeze();
+    showConnecting();
+  },
+  onDead: () => fail("lost"),
+});
+
+video.addEventListener("playing", () => {
+  if (!connection) return;
+  // Also after a pause in the background, where the connection survived.
+  const isNew = !hasPicture;
+  hasPicture = true;
+  if (!isDark) showPicture();
+  if (!isNew) return;
   panel.use({ pc: connection.pc, test });
   bar.hidden = false;
   screen.refresh();
 });
 followKeyboard(document.documentElement);
-// Leaving Safari in the middle of a drag must not leave the button down.
-document.addEventListener("visibilitychange", () => document.hidden && endGesture());
-addEventListener("pagehide", () => connection?.close());
-addEventListener("pageshow", (event) => event.persisted && start());
+
+function goAway() {
+  // Leaving Safari in the middle of a drag must not leave the button down.
+  endGesture();
+  if (hasPicture) {
+    keepPicture();
+    saveView(screen.view);
+  }
+  isOld = true;
+  keeper.sleep();
+}
+function comeBack() {
+  if (document.hidden) return;
+  // iOS pauses the video in the background.
+  if (hasPicture && video.paused) play();
+  keeper.wake();
+}
+document.addEventListener("visibilitychange", () => (document.hidden ? goAway() : comeBack()));
+addEventListener("online", comeBack);
+addEventListener("pagehide", () => {
+  goAway();
+  // Safari may keep the page for the Back button, but not its connection.
+  if (connection) fail("lost");
+});
+addEventListener("pageshow", (event) => event.persisted && comeBack());
+
+const view = savedView();
+if (key && view) {
+  // Takes its space already, so the zoom fits exactly as before.
+  bar.hidden = false;
+  screen.view = view;
+}
+showConnecting();
 start();

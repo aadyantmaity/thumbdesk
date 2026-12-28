@@ -33,6 +33,8 @@ enum PhoneMessage: Equatable {
     case key(KeyCommand)
     /// The phone's keyboard opened or closed.
     case typing(isOn: Bool)
+    /// Is the Mac still there?
+    case ping
     /// Send the open apps and the volume.
     case menu
     case volume(Double)
@@ -90,6 +92,7 @@ enum PhoneMessage: Equatable {
         case "press":
             self = .mouse(.press(at: try Self.optionalPosition(in: data)))
         case "release": self = .mouse(.release)
+        case "ping": self = .ping
         case "alive": self = .mouse(.stillHere)
         case "key":
             let body = try decoder.decode(Key.self, from: data)

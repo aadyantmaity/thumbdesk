@@ -23,6 +23,7 @@ export class Screen {
   #askedAt = 0;
   #timer;
   #isPaused = false;
+  #hasKept = false;
   /** Where text goes while the keyboard is open, as the Mac described it. */
   #typing = null;
   /** What the person looked at before typing zoomed in. */
@@ -96,6 +97,38 @@ export class Screen {
     if (shape > 0) this.#shape = shape;
     this.#matchPicture();
     this.#show(keepInside(this.#view, this.#stage, this.#shape));
+  }
+
+  /** What the person looks at, to come back to it after the page was closed. */
+  get view() {
+    return this.#before ?? this.#view;
+  }
+
+  set view(view) {
+    // The stage may have changed just now.
+    this.#measure();
+    this.#show(keepInside(view, this.#stage, this.#shape));
+  }
+
+  /** Hides the video. The picture from `keepPicture` stays. */
+  freeze() {
+    this.video.style.visibility = "hidden";
+  }
+
+  /** Shows the video again. */
+  thaw() {
+    this.video.style.visibility = "";
+  }
+
+  /** Removes the picture, for example when this phone may not see it any more. */
+  clear() {
+    this.#hasKept = false;
+    this.backdrop.width = this.backdrop.height = 0;
+    this.#show(WHOLE);
+  }
+
+  get hasPicture() {
+    return this.#hasKept;
   }
 
   /** A new connection starts with the whole display. */
@@ -186,7 +219,7 @@ export class Screen {
   #ask(visible) {
     const { x, y, w, h } = this.#asked;
     if (x === visible.x && y === visible.y && w === visible.w && h === visible.h) return;
-    this.#keepPicture();
+    this.keepPicture();
     // Sent even if nothing seems to change: only the Mac knows whether it can be sharper.
     if (!this.onAsk(visible)) return;
     this.#asked = visible;
@@ -194,10 +227,11 @@ export class Screen {
   }
 
   /** Copies the newest picture to the layer underneath, before the video moves elsewhere. */
-  #keepPicture() {
+  keepPicture() {
     const { videoWidth, videoHeight } = this.video;
     if (!videoWidth || !this.#regions.has(`${videoWidth}x${videoHeight}`)) return;
     const { backdrop } = this;
+    this.#hasKept = true;
     const height = Math.round(1920 / this.#shape);
     if (backdrop.width !== 1920 || backdrop.height !== height) {
       backdrop.width = 1920;

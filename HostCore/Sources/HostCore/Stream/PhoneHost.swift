@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Network
 import Observation
 import os
@@ -34,6 +34,9 @@ public final class PhoneHost {
     private var ip: String?
     @ObservationIgnored private let capturer: ScreenCapturer
     public let controlPermission: ControlPermission
+    public let keepAwake: KeepAwake
+    @ObservationIgnored private let isLocked: () -> Bool
+    @ObservationIgnored private var sleepWatch: Task<Void, Never>?
     /// Called when a phone connects but can not use the mouse yet.
     @ObservationIgnored public var onMissingControl: (() -> Void)?
     @ObservationIgnored private let mouse: MouseController
@@ -59,14 +62,15 @@ public final class PhoneHost {
             mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun)),
             keyboard: KeyboardController(system: KeyboardPoster.system(isDryRun: isDryRun)),
             findField: { await finder.find() }, desktop: .real(isDryRun: isDryRun),
-            controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission())
+            controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission(),
+            keepAwake: KeepAwake(system: .real, defaults: .standard), isLocked: MacStatus.isLocked)
     }
 
     init(
         capturer: ScreenCapturer, store: PhoneStore, mouse: MouseController,
         keyboard: KeyboardController, findField: @escaping @MainActor () async -> TextField?,
         desktop: Desktop,
-        controlPermission: ControlPermission
+        controlPermission: ControlPermission, keepAwake: KeepAwake, isLocked: @escaping () -> Bool
     ) {
         self.capturer = capturer
         self.mouse = mouse
@@ -74,6 +78,8 @@ public final class PhoneHost {
         self.findField = findField
         self.desktop = desktop
         self.controlPermission = controlPermission
+        self.keepAwake = keepAwake
+        self.isLocked = isLocked
         phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
     }
@@ -90,6 +96,7 @@ public final class PhoneHost {
             server = WebServer { RequestHandler(page: page, host: $0, limit: limit, api: api) }
             await updateAddresses()
             watchNetwork()
+            watchSleep()
             state = .ready
         } catch {
             log.error("The phone page could not be read: \(error.localizedDescription, privacy: .public)")
@@ -97,13 +104,16 @@ public final class PhoneHost {
         }
     }
 
-    public func disconnect() {
+    public func disconnect() { disconnect(.ended) }
+
+    private func disconnect(_ reason: PeerSession.Goodbye) {
         letGo()
         stopReporting()
-        session?.close()
+        session?.close(reason)
         session = nil
         phoneID = nil
         isPhoneConnected = false
+        keepAwake.isPhoneWatching = false
         endTest()
         capturer.stop(for: .phone)
     }
@@ -130,7 +140,7 @@ public final class PhoneHost {
     /// Cuts the phone off at once. It needs a new code to come back.
     public func remove(_ phone: ApprovedPhone) {
         phones.remove(phone.id)
-        if phoneID == phone.id { disconnect() }
+        if phoneID == phone.id { disconnect(.removed) }
     }
 
     /// Returns the new phone's key.
@@ -150,7 +160,7 @@ public final class PhoneHost {
             let answer = try await new.answer(offer)
             // The phone may have been removed in the meantime.
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
-            session?.close()
+            session?.close(.replaced)
             letGo()
             stopReporting()
             endTest()
@@ -158,6 +168,7 @@ public final class PhoneHost {
             phoneID = phone.id
             isPhoneConnected = false
             phones.markUsed(phone.id)
+            keepAwake.turnScreenOn()
             capturer.start(for: .phone)
             return answer
         } catch {
@@ -171,6 +182,7 @@ public final class PhoneHost {
         switch event {
         case .connected:
             isPhoneConnected = true
+            keepAwake.isPhoneWatching = true
             // Nobody is about to enter the code any more.
             pairing.close()
             updateControl(of: session)
@@ -195,6 +207,7 @@ public final class PhoneHost {
         case .key(let command):
             guard isPhoneConnected, controlPermission.isAllowed else { return }
             keyboard.handle(command)
+        case .ping: session.send(Data(#"{"v":1,"t":"pong"}"#.utf8))
         case .typing(let isOn):
             focusWatch?.cancel()
             focusWatch = isOn ? Task { await watchFocus(for: session) } : nil
@@ -246,7 +259,7 @@ public final class PhoneHost {
         case .lock: keyboard.handle(.character("q", [.control, .command]))
         case .sleep:
             // Says goodbye first. Otherwise the phone waits for a Mac that does not answer.
-            disconnect()
+            disconnect(.asleep)
             Task {
                 try? await Task.sleep(for: .milliseconds(500))
                 desktop.run(.sleep)
@@ -301,8 +314,13 @@ public final class PhoneHost {
     }
 
     private func logNumbers(of session: PeerSession) async {
+        var secondsWithoutScreen = 0
         while session === self.session {
             updateControl(of: session)
+            guard !capturer.state.isMissingAccess else { return disconnect(.permission) }
+            // The screen needs a moment to turn on for a phone that just connected.
+            secondsWithoutScreen = capturer.state == .paused ? secondsWithoutScreen + 1 : 0
+            session.status = MacStatus(locked: isLocked(), dark: secondsWithoutScreen > 3)
             if let report = await session.report() { log.notice("\(report, privacy: .public)") }
             try? await Task.sleep(for: .seconds(1))
         }
@@ -316,6 +334,17 @@ public final class PhoneHost {
         }
         monitor.start(queue: .main)
         network = monitor
+    }
+
+    /// Says goodbye before the Mac sleeps by itself. The phone could not tell why it went silent.
+    private func watchSleep() {
+        sleepWatch?.cancel()
+        sleepWatch = Task { [weak self] in
+            let center = NSWorkspace.shared.notificationCenter
+            for await _ in center.notifications(named: NSWorkspace.willSleepNotification).map({ _ in () }) {
+                self?.disconnect(.asleep)
+            }
+        }
     }
 
     private func updateAddresses() async {

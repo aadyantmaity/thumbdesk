@@ -1,7 +1,9 @@
 import { ask, ConnectionError } from "./api.js";
 
 const GATHERING_LIMIT = 2000;
-const CONNECT_LIMIT = 15000;
+const CONNECT_LIMIT = 8000;
+// While Wi-Fi wakes up, a request can hang although the next one would work.
+const ANSWER_LIMIT = 5000;
 // Wi-Fi can drop out for a moment, so wait before giving up.
 const DISCONNECT_LIMIT = 6000;
 
@@ -20,14 +22,19 @@ export function waitForGathering(pc, limit = GATHERING_LIMIT) {
   });
 }
 
-export async function requestAnswer(key, sdp, asker = ask) {
+const askQuickly = (path, body) => ask(path, body, fetch, ANSWER_LIMIT);
+
+export async function requestAnswer(key, sdp, asker = askQuickly) {
   const answer = await asker("/api/offer", { key, sdp });
   if (typeof answer.sdp !== "string") throw new ConnectionError("failed");
   return answer.sdp;
 }
 
+/** What the page calls the reasons in the Mac's goodbye. */
+const GOODBYES = { asleep: "asleep", replaced: "replaced", removed: "wrong-key", permission: "permission" };
+
 /** Connects and gives the video to `onStream`. `onEnd` gets a code if it fails now or later. */
-export function connect({ key, onStream, onMessage, onEnd }) {
+export function connect({ key, onStream, onOpen, onMessage, onEnd }) {
   const pc = new RTCPeerConnection({ iceServers: [] });
   const control = pc.createDataChannel("control");
   let isOver = false;
@@ -49,12 +56,13 @@ export function connect({ key, onStream, onMessage, onEnd }) {
     try {
       const message = JSON.parse(event.data);
       if (message.v !== 1) return;
-      if (message.t === "bye") end("ended");
+      if (message.t === "bye") end(GOODBYES[message.why] ?? "ended");
       else onMessage(message);
     } catch {
       // Not for us.
     }
   });
+  control.addEventListener("open", () => isOver || onOpen());
   const send = (message) => {
     if (control.readyState !== "open") return false;
     control.send(JSON.stringify({ v: 1, ...message }));
@@ -69,10 +77,10 @@ export function connect({ key, onStream, onMessage, onEnd }) {
     }
     if (pc.connectionState === "disconnected") {
       clearTimeout(timer);
-      timer = setTimeout(() => end("ended"), DISCONNECT_LIMIT);
+      timer = setTimeout(() => end("lost"), DISCONNECT_LIMIT);
     }
-    if (pc.connectionState === "failed") end(wasConnected ? "ended" : "unreachable");
-    if (pc.connectionState === "closed") end("ended");
+    if (pc.connectionState === "failed") end(wasConnected ? "lost" : "unreachable");
+    if (pc.connectionState === "closed") end("lost");
   });
 
   (async () => {

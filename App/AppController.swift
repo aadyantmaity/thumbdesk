@@ -103,7 +103,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             settingsWindow = makeWindow(
                 title: "Thumbdesk Settings", style: [.titled, .closable],
                 content: SettingsView(
-                    host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
+                    awake: host.keepAwake, host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
         }
         bringToFront(settingsWindow)
     }

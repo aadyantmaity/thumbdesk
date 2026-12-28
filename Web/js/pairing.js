@@ -57,8 +57,11 @@ const messages = {
   foreign: "This page was opened with the wrong address. Open the one Thumbdesk shows on your Mac.",
   permission: "Thumbdesk needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
   unreachable:
-    "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi.",
-  ended: "The connection to your Mac ended.",
+    "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi. If that does not help, open the address Thumbdesk shows on your Mac.",
+  ended: "Your Mac ended the connection.",
+  asleep: "Your Mac is asleep. Wake it at the Mac, and your screen comes back here.",
+  replaced: "Your Mac is showing its screen on another device or in another tab.",
+  dark: "Your Mac’s screen is off. Turn it on at the Mac, or try again.",
 };
 
 export function messageFor(code) {

@@ -1,8 +1,9 @@
 import HostCore
 import SwiftUI
 
-/// Lists the phones that may connect, so they can be removed.
+/// Lists the phones that may connect, so they can be removed, and keeps the Mac reachable.
 struct SettingsView: View {
+    @Bindable var awake: KeepAwake
     let host: PhoneHost
     let addPhone: () -> Void
 
@@ -14,7 +15,8 @@ struct SettingsView: View {
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(host.phones.phones) { phone in
+                        // Only a few fit, and the old ones are those to remove.
+                        ForEach(host.phones.phones.sorted { $0.lastUsed > $1.lastUsed }) { phone in
                             row(phone)
                             Divider()
                         }
@@ -30,6 +32,14 @@ struct SettingsView: View {
             Text("An iPhone is allowed for one network address. If your Mac’s address changes, for example on another Wi-Fi network or with Tailscale, allow the iPhone again there.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Divider().padding(.vertical, 4)
+            Toggle("Keep Mac awake while plugged in", isOn: $awake.isOn).font(.headline)
+            Text("Your iPhone can’t wake a sleeping Mac. The screen can still turn off, and closing the lid still puts your Mac to sleep.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if awake.isOn, !awake.isPluggedIn {
+                Text("Your Mac is on battery now, so it can still go to sleep.").font(.callout)
+            }
         }
         .padding(20)
         .frame(width: 420, alignment: .leading)

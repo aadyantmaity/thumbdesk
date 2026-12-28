@@ -94,7 +94,9 @@ struct BrowserDemo {
             }(),
             controlPermission: ControlPermission(check: {
                 environment["THUMBDESK_DEMO_CONTROL"] != "0"
-            }))
+            }),
+            keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "demo")!),
+            isLocked: { FileManager.default.fileExists(atPath: Self.linkFile! + ".locked") })
         let screen = PretendScreen()
         host.testScreen = screen
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")
@@ -111,6 +113,10 @@ struct BrowserDemo {
             let status = "phone: \(host.isPhoneConnected), capture: \(capturer.state)"
             if status != last { print("DEMO \(status)") }
             last = status
+            if FileManager.default.fileExists(atPath: Self.linkFile! + ".stop") {
+                try? FileManager.default.removeItem(atPath: Self.linkFile! + ".stop")
+                host.disconnect()
+            }
             if FileManager.default.fileExists(atPath: Self.linkFile! + ".remove"), let phone = host.phones.phones.first {
                 print("DEMO removes \(phone.name)")
                 host.remove(phone)

@@ -17,6 +17,26 @@ export function saveMode(mode) {
   }
 }
 
+const VIEW = "thumbdesk.view";
+
+/** The zoom, in this tab only. iOS often throws away a page that was in the background. */
+export function savedView() {
+  try {
+    const { zoom, x, y } = JSON.parse(sessionStorage.getItem(VIEW));
+    return [zoom, x, y].every(Number.isFinite) && zoom >= 1 ? { zoom, x, y } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveView({ zoom, x, y }) {
+  try {
+    sessionStorage.setItem(VIEW, JSON.stringify({ zoom, x, y }));
+  } catch {
+    // Not important enough to mention.
+  }
+}
+
 /** Switches are on until somebody turns them off. */
 export function savedSwitch(name) {
   try {

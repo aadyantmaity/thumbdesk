@@ -4,6 +4,8 @@ import Foundation
 /// One connection to one phone. It is used once.
 @MainActor
 final class PeerSession: NSObject {
+    /// Why the Mac ends a connection. The phone decides from this whether to come back by itself.
+    enum Goodbye: String { case ended, asleep, replaced, removed, permission }
     enum Event { case connected, message(PhoneMessage), ended }
 
     /// WebRTC would start at 0.3 Mbps. The Mac's encoder then stays near that rate even after the
@@ -38,6 +40,7 @@ final class PeerSession: NSObject {
     var isControlAllowed = false {
         didSet { if isControlAllowed != oldValue { sendControl() } }
     }
+    var status = MacStatus() { didSet { if status != oldValue { sendStatus() } } }
     private var messageLimit = RateLimit(perSecond: 300)
     private var settings: StreamSettings
     private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double, offered: Double)?
@@ -94,7 +97,7 @@ final class PeerSession: NSObject {
         return sdp
     }
 
-    func close() {
+    func close(_ reason: Goodbye = .ended) {
         deadline?.cancel()
         sender.stop()
         pictures?.cancel()
@@ -103,7 +106,7 @@ final class PeerSession: NSObject {
             // Nothing more is shown or accepted from here on. The connection lives a moment longer
             // only to deliver the goodbye, or the phone would keep its last picture for seconds.
             track.isEnabled = false
-            send(Data(#"{"v":1,"t":"bye"}"#.utf8))
+            send(Data(#"{"v":1,"t":"bye","why":"\#(reason.rawValue)"}"#.utf8))
             Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 connection.close()
@@ -181,6 +184,11 @@ final class PeerSession: NSObject {
     fileprivate func becameReady() {
         if let picture { send(picture.message) }
         sendControl()
+        sendStatus()
+    }
+
+    private func sendStatus() {
+        if let data = try? JSONEncoder().encode(status) { send(data) }
     }
 
     private func sendControl() {

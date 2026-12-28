@@ -47,6 +47,7 @@ struct DesktopTests {
             try PhoneMessage(Data(#"{"v":1,"t":\#(text)}"#.utf8))
         }
         #expect(try read(#""menu""#) == .menu)
+        #expect(try read(#""ping""#) == .ping)
         #expect(try read(#""volume","level":0.5"#) == .volume(0.5))
         #expect(try read(#""activate","id":42"#) == .activate(app: 42))
         #expect(try read(#""mac","do":"mission-control""#) == .mac(.missionControl))
