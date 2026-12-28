@@ -40,15 +40,17 @@ const keyboard = new Keyboard({
   onChange(isOpen) {
     document.documentElement.classList.toggle("typing", isOpen);
     typedField = undefined;
-    if (isOpen) menu.close();
-    else screen.stopTyping();
+    if (isOpen) {
+      menu.close();
+      if (!follow.checked) screen.showWhole();
+    } else screen.stopTyping();
   },
 });
 document.querySelector("#type").onclick = () => keyboard.open();
 /** The number of the Mac's text field that the view went to. */
 let typedField;
 const follow = document.querySelector("#follow");
-follow.checked = savedSwitch("follow");
+follow.checked = savedSwitch("follow", false);
 follow.onchange = () => saveSwitch("follow", follow.checked);
 const correct = document.querySelector("#correct");
 correct.checked = keyboard.correctsText = savedSwitch("correct");

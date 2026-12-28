@@ -74,6 +74,12 @@ export class Screen {
     } else this.reveal(typingSpot(place));
   }
 
+  /** Shows everything while typing, until `stopTyping`. */
+  showWhole() {
+    this.#before ??= this.#view;
+    this.#show(WHOLE);
+  }
+
   /** Goes back to the earlier view, unless the person moved it meanwhile. */
   stopTyping() {
     const before = this.#before;
