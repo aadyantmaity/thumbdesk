@@ -1,10 +1,12 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import HostCore
 import SwiftUI
 
 /// Shows the address and the 4-digit code that let a new iPhone in.
 struct ConnectView: View {
     let host: PhoneHost
+    @State private var isForHome = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -45,28 +47,43 @@ struct ConnectView: View {
         }
     }
 
-    private func row(_ title: String, _ address: String) -> some View {
-        VStack(spacing: 6) {
-            Text(title).foregroundStyle(.secondary)
+    @ViewBuilder private func invitation(_ code: String) -> some View {
+        if host.address != nil, host.tailscaleAddress != nil {
+            Picker("Where you use it", selection: $isForHome) {
+                Text("Anywhere").tag(false)
+                Text("This Wi-Fi only").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        let usesHome = host.tailscaleAddress == nil || (isForHome && host.address != nil)
+        if let address = usesHome ? host.address : host.tailscaleAddress {
+            Text("Scan this with your iPhone’s camera").font(.headline)
+            // Holds only the address. The code is typed, so a photo of this lets nobody in.
+            if let picture = Self.qrCode(for: address) {
+                Image(nsImage: picture)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 170, height: 170)
+                    .padding(10)
+                    .background(.white, in: .rect(cornerRadius: 10))
+                    .accessibilityLabel("QR code with the address")
+            }
+            Text("Or open this address in Safari").foregroundStyle(.secondary)
             HStack {
-                Text(verbatim: address).font(.title3).textSelection(.enabled)
+                Text(verbatim: address).textSelection(.enabled)
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(address, forType: .string)
                 }
-                .accessibilityLabel("Copy address: \(title)")
+                .accessibilityLabel("Copy address")
             }
-        }
-    }
-
-    @ViewBuilder private func invitation(_ code: String) -> some View {
-        if let home = host.address, let anywhere = host.tailscaleAddress {
-            Text("Open one of these in Safari on your iPhone").font(.headline)
-            row("Anywhere, with Tailscale on", anywhere)
-            row("On this Wi-Fi only", home)
-        } else if let address = host.address ?? host.tailscaleAddress {
-            Text("Open this address in Safari on your iPhone").font(.headline)
-            row(host.address == nil ? "With Tailscale on" : "On this Wi-Fi", address)
+            Text(
+                usesHome
+                    ? "Your iPhone must be on the same Wi-Fi as this Mac."
+                    : "Turn on Tailscale on your iPhone and this Mac."
+            )
+            .foregroundStyle(.secondary)
         }
         Text("Then enter this code").font(.headline).padding(.top, 8)
         Text(code)
@@ -76,5 +93,16 @@ struct ConnectView: View {
             .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
         Text("Anyone who enters this code can see and control your Mac. It works once and changes after 5 minutes. Use only Wi-Fi you trust.")
             .foregroundStyle(.secondary)
+    }
+
+    private static func qrCode(for text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        // One pixel per square would be drawn with soft edges.
+        guard let image = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
+            let picture = CIContext().createCGImage(image, from: image.extent)
+        else { return nil }
+        return NSImage(cgImage: picture, size: image.extent.size)
     }
 }
