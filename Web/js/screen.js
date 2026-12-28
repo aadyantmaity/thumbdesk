@@ -25,6 +25,8 @@ export class Screen {
   #isPaused = false;
   /** Where text goes while the keyboard is open, as the Mac described it. */
   #typing = null;
+  /** What the person looked at before typing zoomed in. */
+  #before = null;
 
   constructor({ stage, video, backdrop, onAsk, onZoom = () => {} }) {
     Object.assign(this, { stage, video, backdrop, onAsk, onZoom });
@@ -58,19 +60,24 @@ export class Screen {
   /** Zooms and drags the view. See `move` in view.js. */
   move(change) {
     // The person looks somewhere else now. The next change in the text brings the view back.
-    this.#typing = null;
+    this.#typing = this.#before = null;
     this.#show(move(this.#view, change, this.#stage, this.#shape));
   }
 
   /** Shows where the text goes. Zooms in for a new field, and only follows after that. */
   showTyping(place, { isNew }) {
     this.#typing = place;
-    if (isNew) this.#show(zoomToTyping(this.#view, place, this.#stage, this.#shape));
-    else this.reveal(typingSpot(place));
+    if (isNew) {
+      this.#before ??= this.#view;
+      this.#show(zoomToTyping(this.#view, place, this.#stage, this.#shape));
+    } else this.reveal(typingSpot(place));
   }
 
+  /** Goes back to the earlier view, unless the person moved it meanwhile. */
   stopTyping() {
-    this.#typing = null;
+    const before = this.#before;
+    this.#typing = this.#before = null;
+    if (before) this.#show(keepInside(before, this.#stage, this.#shape));
   }
 
   reveal(position) {
@@ -104,6 +111,7 @@ export class Screen {
   }
 
   reset() {
+    this.#typing = this.#before = null;
     this.#show(WHOLE);
   }
 

@@ -8,8 +8,8 @@ export class Apps {
   #icons = new Map();
 
   /** `press(key, mods)` presses a key. `onSwitch` is told when another app was chosen. */
-  constructor({ row, buttons, opener, sheet, send, press, onBlocked, onSwitch, onLock }) {
-    Object.assign(this, { row, buttons, opener, sheet, send, press, onBlocked, onSwitch, onLock });
+  constructor({ row, buttons, opener, sheet, send, press, onBlocked, onSwitch, onOpen, onLock }) {
+    Object.assign(this, { row, buttons, opener, sheet, send, press, onBlocked, onSwitch, onOpen, onLock });
     this.list = sheet.querySelector("#app-list");
     this.question = sheet.querySelector("#sleep-question");
     opener.onclick = () => (sheet.hidden ? this.open() : this.close());
@@ -40,6 +40,7 @@ export class Apps {
   }
 
   open() {
+    this.onOpen();
     this.send({ t: "apps" });
     this.#ask(false);
     this.sheet.hidden = false;

@@ -78,6 +78,7 @@ const apps = new Apps({
   onBlocked: explainPermission,
   // The other app can be anywhere on the screen.
   onSwitch: () => screen.reset(),
+  onOpen: () => panel.close(),
   onLock: () => showHint("Your Mac is locking. You may have to unlock it at the Mac."),
 });
 
@@ -88,13 +89,17 @@ function explainPermission() {
 }
 const endGesture = watchGestures(stage, mouse.gestures);
 const panel = new Panel({
+  onOpen: () => apps.close(),
   onTest(isRunning) {
     endGesture();
     mouse.isPaused = keyboard.isPaused = isRunning;
     screen.pause(isRunning);
   },
 });
-zoomOut.onclick = () => screen.reset();
+zoomOut.onclick = () => {
+  screen.reset();
+  panel.close();
+};
 let connection;
 let test;
 let key = savedKey.read();

@@ -22,7 +22,7 @@ test("the lists were found in the Mac's source", () => {
 test("every shortcut is one the Mac accepts", () => {
   for (const bundleId of [...Object.keys(APPS), "unknown.app"]) {
     const buttons = buttonsFor(bundleId);
-    assert.ok(buttons.length >= 4, bundleId);
+    assert.ok(buttons.length >= 3 && buttons.length <= 7, bundleId);
     for (const button of buttons) {
       const where = `${bundleId}: ${button.label}`;
       if (button.action) {

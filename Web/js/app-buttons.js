@@ -6,24 +6,20 @@
  */
 const COPY = { Copy: "cmd+c", Paste: "cmd+v" };
 
+/** Only what is hard to do by touching the picture, with the most useful first. Few, or nobody finds any. */
 export const SETS = {
   browser: {
-    Back: "cmd+[", Forward: "cmd+]", Reload: "cmd+r", Address: "cmd+l", "New Tab": "cmd+t", "Close Tab": "cmd+w",
-    Find: "cmd+f", Rewind: "left", "Play/Pause": "do:play", Skip: "right", "Full Screen": "f",
+    Back: "cmd+[", "New Tab": "cmd+t", Address: "cmd+l",
+    Rewind: "left", "Play/Pause": "do:play", Skip: "right", "Full Screen": "f",
   },
-  video: { Rewind: "left", "Play/Pause": "space", Skip: "right", "Full Screen": "ctrl+cmd+f", Quieter: "do:quieter", Louder: "do:louder" },
-  music: { Previous: "do:previous", "Play/Pause": "do:play", Next: "do:next", Quieter: "do:quieter", Louder: "do:louder" },
-  finder: {
-    Back: "cmd+[", "Folder Up": "cmd+up", Open: "cmd+down", "Quick Look": "space", Find: "cmd+f", ...COPY,
-    Rename: "enter", "New Folder": "cmd+shift+n", "New Window": "cmd+n",
-  },
-  terminal: {
-    Stop: "ctrl+c", "Last Command": "up", Run: "enter", Complete: "tab", Clear: "ctrl+l", ...COPY, "New Tab": "cmd+t",
-  },
-  editor: { Save: "cmd+s", Undo: "cmd+z", Redo: "cmd+shift+z", Find: "cmd+f", ...COPY, "Select All": "cmd+a" },
-  messaging: { ...COPY, Emoji: "ctrl+cmd+space", Find: "cmd+f", "New Message": "cmd+n", Undo: "cmd+z" },
+  video: { Rewind: "left", "Play/Pause": "space", Skip: "right", "Full Screen": "ctrl+cmd+f" },
+  music: { Previous: "do:previous", "Play/Pause": "do:play", Next: "do:next" },
+  finder: { Back: "cmd+[", "Quick Look": "space", ...COPY, Find: "cmd+f" },
+  terminal: { Stop: "ctrl+c", "Last Command": "up", Run: "enter", Clear: "ctrl+l" },
+  editor: { Undo: "cmd+z", Save: "cmd+s", ...COPY, Find: "cmd+f" },
+  messaging: { ...COPY, Emoji: "ctrl+cmd+space", Find: "cmd+f" },
   slides: { Previous: "left", Next: "right", Start: "opt+cmd+p", End: "esc" },
-  other: { ...COPY, Undo: "cmd+z", "Select All": "cmd+a", Save: "cmd+s", Find: "cmd+f", "Close Window": "cmd+w" },
+  other: { ...COPY, Undo: "cmd+z", Find: "cmd+f" },
 };
 
 /** Bundle ID → set, or a set with some shortcuts of its own. */

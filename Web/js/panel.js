@@ -12,9 +12,12 @@ export class Panel {
 
   #onTest;
 
-  constructor({ onTest }) {
+  constructor({ onTest, onOpen }) {
     this.#onTest = onTest;
-    $("stats-toggle").onclick = () => this.#setOpen($("panel").hidden);
+    $("stats-toggle").onclick = () => {
+      if ($("panel").hidden) onOpen();
+      this.#setOpen($("panel").hidden);
+    };
     $("test").onclick = () =>
       this.#run(async (test) => {
         const result = await test.run("Current settings", {
