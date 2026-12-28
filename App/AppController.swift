@@ -8,6 +8,7 @@ import SwiftUI
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let capturer: ScreenCapturer
     let host: PhoneHost
+    private let login = LoginItem()
     private let speedTest = SpeedTestOverlay()
     private var connectWindow: NSWindow?
     private var settingsWindow: NSWindow?
@@ -37,6 +38,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let web = Bundle.main.url(forResource: "Web", withExtension: nil) {
             Task { await host.start(webDirectory: web) }
         }
+        if CommandLine.arguments.contains(LoginItem.turnOnArgument) { login.isOn = true }
         if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
             showPermissionWindow()
         }
@@ -45,6 +47,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         capturer.refreshPermission()
         host.controlPermission.refresh()
+        login.refresh()
     }
 
     /// Also lets go of a mouse button that the phone holds.
@@ -99,11 +102,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showSettingsWindow() {
+        login.refresh()
         if settingsWindow == nil {
             settingsWindow = makeWindow(
                 title: "Thumbdesk Settings", style: [.titled, .closable],
                 content: SettingsView(
-                    awake: host.keepAwake, host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
+                    awake: host.keepAwake, login: login, host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
         }
         bringToFront(settingsWindow)
     }

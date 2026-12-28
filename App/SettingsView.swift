@@ -4,6 +4,7 @@ import SwiftUI
 /// Lists the phones that may connect, so they can be removed, and keeps the Mac reachable.
 struct SettingsView: View {
     @Bindable var awake: KeepAwake
+    @Bindable var login: LoginItem
     let host: PhoneHost
     let addPhone: () -> Void
 
@@ -32,6 +33,17 @@ struct SettingsView: View {
             Text("An iPhone is allowed for one network address. If your Mac’s address changes, for example on another Wi-Fi network or with Tailscale, allow the iPhone again there.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Divider().padding(.vertical, 4)
+            Toggle("Open Thumbdesk at login", isOn: $login.isOn).font(.headline)
+            Text("After a restart, log in to your Mac first. Thumbdesk can’t open before that.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if login.needsApproval {
+                Text("Thumbdesk is turned off under Login Items in System Settings.").font(.callout)
+                Button("Open Login Items…", action: login.openSystemSettings)
+            } else if login.hasFailed {
+                Text("macOS could not save this. Try again.").foregroundStyle(.red)
+            }
             Divider().padding(.vertical, 4)
             Toggle("Keep Mac awake while plugged in", isOn: $awake.isOn).font(.headline)
             Text("Your iPhone can’t wake a sleeping Mac. The screen can still turn off, and closing the lid still puts your Mac to sleep.")
