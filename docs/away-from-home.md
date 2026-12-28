@@ -4,6 +4,8 @@ Tailscale links your iPhone and Mac privately, wherever they are. Nothing is ope
 
 ## Set up once
 
+Thumbdesk shows these steps too: click its icon, then **Use Away from Home…**
+
 1. Install Tailscale on your Mac (tailscale.com/download) and on your iPhone (App Store).
 2. Sign in with the same account on both, and allow the VPN.
 3. On your Mac, click the Thumbdesk icon, then **Connect iPhone…**

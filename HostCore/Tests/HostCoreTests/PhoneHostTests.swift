@@ -41,8 +41,8 @@ import Testing
         for _ in 0..<150 where pc.iceGatheringState != .complete { try await Task.sleep(for: .milliseconds(20)) }
         return pc.localDescription!.sdp
     }
-    func join(_ host: PhoneHost, _ key: String) async throws {
-        let answer = try await host.accept(key: key, offer: try await offer())
+    func join(_ host: PhoneHost, _ key: String, isOnTailscale: Bool = false) async throws {
+        let answer = try await host.accept(key: key, offer: try await offer(), isOnTailscale: isOnTailscale)
         try await pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer))
         for _ in 0..<500 where !(host.isPhoneConnected && control.readyState == .open) { try await Task.sleep(for: .milliseconds(20)) }
         #expect(host.isPhoneConnected && control.readyState == .open)
@@ -101,6 +101,16 @@ struct PhoneHostTests {
         try await Task.sleep(for: .seconds(2.5))
         #expect(rig.lockChecks <= before + 1)
         rig.host.disconnect(); phone.pc.close()
+    }
+
+    @Test func knowsWhichAddressThePhoneUses() async throws {
+        let rig = Rig(), key = try rig.pair(), atHome = Phone(), away = Phone()
+        try await atHome.join(rig.host, key)
+        #expect(!rig.host.isConnectedThroughTailscale)
+        try await away.join(rig.host, key, isOnTailscale: true)
+        #expect(rig.host.isConnectedThroughTailscale)
+        rig.host.disconnect()
+        #expect(!rig.host.isConnectedThroughTailscale)
     }
 
     @Test func aKeychainThatCanNotBeReadDoesNotSayWrongKey() async throws {

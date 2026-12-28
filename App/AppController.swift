@@ -13,6 +13,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var connectWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var controlWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
+    private var awayWindow: NSWindow?
+    private let welcome = WelcomeRecord()
+    /// Shows the welcome window again, for testing.
+    private static let welcomeArgument = "--welcome"
     private var hasOfferedControl = false
     private var permissionWindow: NSWindow?
     private var previewWindow: NSWindow?
@@ -27,7 +32,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // The window can be behind others when the phone sends the code.
         // Once per launch, so it does not get in the way of someone who only wants to watch.
         host.onMissingControl = { [weak self] in
-            guard let self, !hasOfferedControl else { return }
+            guard let self, !hasOfferedControl, welcomeWindow == nil else { return }
             hasOfferedControl = true
             showControlWindow()
         }
@@ -39,7 +44,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { await host.start(webDirectory: web) }
         }
         if CommandLine.arguments.contains(LoginItem.turnOnArgument) { login.isOn = true }
-        if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
+        if CommandLine.arguments.contains(Self.welcomeArgument) || welcome.isNeeded(phones: host.phones) {
+            showWelcomeWindow()
+        } else if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
             showPermissionWindow()
         }
     }
@@ -83,10 +90,39 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !capturer.state.isMissingAccess else { return showPermissionWindow() }
         if connectWindow == nil {
             connectWindow = makeWindow(
-                title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host))
+                title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host).padding(24))
         }
         host.startPairing()
         bringToFront(connectWindow)
+    }
+
+    func showWelcomeWindow() {
+        if welcomeWindow == nil {
+            let first = WelcomeStep.first(
+                canSeeScreen: !capturer.state.isMissingAccess, canControl: host.controlPermission.isAllowed)
+            welcomeWindow = makeWindow(
+                title: "Welcome to Thumbdesk", style: [.titled, .closable],
+                content: WelcomeView(
+                    capturer: capturer, host: host, login: login, finish: { [welcome] in welcome.finish() },
+                    showAway: { [weak self] in
+                        self?.welcomeWindow?.close()
+                        self?.showAwayWindow()
+                    },
+                    close: { [weak self] in self?.welcomeWindow?.close() },
+                    step: CommandLine.arguments.contains(Self.welcomeArgument) ? .screen : first))
+        }
+        bringToFront(welcomeWindow)
+    }
+
+    func showAwayWindow() {
+        if awayWindow == nil {
+            awayWindow = makeWindow(
+                title: "Use Away from Home", style: [.titled, .closable],
+                content: AwayView(
+                    host: host, awake: host.keepAwake,
+                    close: { [weak self] in self?.awayWindow?.close() }))
+        }
+        bringToFront(awayWindow)
     }
 
     func showControlWindow() {
@@ -140,6 +176,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         capturer.start()
     }
 
+    /// The steps of a guide have different heights.
+    func windowDidResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window !== previewWindow else { return }
+        window.moveUpOntoScreen()
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         if window === previewWindow {
@@ -155,6 +197,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if window === connectWindow {
             host.stopPairing()
             connectWindow = nil
+        } else if window === welcomeWindow {
+            host.stopPairing()
+            welcomeWindow = nil
+        } else if window === awayWindow {
+            host.stopPairing()
+            awayWindow = nil
         } else if window === settingsWindow {
             settingsWindow = nil
         } else if window === controlWindow {
@@ -179,5 +227,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApplication.shared.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
+    }
+}
+
+extension NSWindow {
+    /// A window that grew can end below the screen, where its buttons are out of reach.
+    func moveUpOntoScreen() {
+        guard let area = screen?.visibleFrame, frame.minY < area.minY else { return }
+        setFrameOrigin(NSPoint(x: frame.minX, y: min(area.minY, area.maxY - frame.height)))
     }
 }

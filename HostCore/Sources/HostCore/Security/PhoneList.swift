@@ -98,7 +98,7 @@ public final class PhoneList {
     }
 
     /// False while the Keychain gives an error. Then nobody can say that a key is wrong.
-    var canBeRead: Bool {
+    public var canBeRead: Bool {
         try? load()
         return isLoaded
     }

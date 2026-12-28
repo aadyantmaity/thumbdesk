@@ -32,7 +32,7 @@ struct PermissionView: View {
         HStack {
             Button("Quit and Reopen", action: reopen)
             Spacer()
-            Button("Open System Settings", action: openSettings)
+            Button("Open System Settings", action: { SystemSettings.open(.screenRecording) })
             Button("Ask for Permission") { capturer.requestPermission() }
                 .keyboardShortcut(.defaultAction)
         }
@@ -61,10 +61,5 @@ struct PermissionView: View {
 
     private func reopen() {
         do { try Relauncher.relaunch() } catch { couldNotReopen = true }
-    }
-
-    private func openSettings() {
-        let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
     }
 }

@@ -20,6 +20,9 @@ public final class PhoneHost {
 
     public private(set) var state: State = .off
     public private(set) var isPhoneConnected = false
+    /// The phone opened the Tailscale address, so it can also connect away from home.
+    public var isConnectedThroughTailscale: Bool { isPhoneConnected && isOnTailscale }
+    private var isOnTailscale = false
     /// What to open on the phone. Nil without a private network, for example without Wi-Fi.
     public var address: String? { url(ips.first { !LocalAddress.isTailscale($0) }) }
     /// The same for anywhere, if the Mac uses Tailscale. The phone needs it too.
@@ -99,10 +102,15 @@ public final class PhoneHost {
         do {
             let page = try WebPage(directory: webDirectory)
             let limit = FailureLimit()
-            let api = PhoneAPI(
-                pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
-                offer: { [weak self] in try await self.orFail().accept(key: $0, offer: $1) })
-            server = WebServer { RequestHandler(page: page, host: $0, limit: limit, api: api) }
+            server = WebServer { [weak self] host in
+                let isTailscale = LocalAddress.isTailscale(String(host.prefix { $0 != ":" }))
+                let api = PhoneAPI(
+                    pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
+                    offer: { [weak self] in
+                        try await self.orFail().accept(key: $0, offer: $1, isOnTailscale: isTailscale)
+                    })
+                return RequestHandler(page: page, host: host, limit: limit, api: api)
+            }
             updateAddresses()
             watchNetwork()
             watchSleep()
@@ -172,7 +180,7 @@ public final class PhoneHost {
     }
 
     /// A new phone replaces the old one only if it can be answered.
-    func accept(key: String, offer: String) async throws -> String {
+    func accept(key: String, offer: String, isOnTailscale: Bool = false) async throws -> String {
         // The phone forgets its key when it hears that the key is wrong.
         guard phones.canBeRead else { throw RequestError.failed }
         guard let phone = phones.phone(withKey: key) else { throw RequestError.wrongKey }
@@ -195,6 +203,7 @@ public final class PhoneHost {
             endTest()
             session = new
             phoneID = phone.id
+            self.isOnTailscale = isOnTailscale
             isPhoneConnected = false
             phones.markUsed(phone.id)
             keepAwake.turnScreenOn()

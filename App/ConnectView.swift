@@ -1,16 +1,21 @@
 import AppKit
-import CoreImage.CIFilterBuiltins
 import HostCore
 import SwiftUI
 
 /// Shows the address and the 4-digit code that let a new iPhone in.
 struct ConnectView: View {
     let host: PhoneHost
-    @State private var isForHome = false
+    /// Without the choice, only Tailscale counts, also as a connection.
+    var canChoose = true
+    @State var isForHome = false
+
+    private var isConnected: Bool {
+        host.isPhoneConnected && (canChoose || host.isConnectedThroughTailscale)
+    }
 
     var body: some View {
         VStack(spacing: 14) {
-            if host.isPhoneConnected {
+            if isConnected {
                 Text("iPhone connected").font(.headline)
                 Text("Your screen is showing on the iPhone.")
                 Button("Disconnect iPhone") { host.disconnect() }
@@ -25,8 +30,7 @@ struct ConnectView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(24)
-        .frame(width: 360)
+        .frame(width: 312)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -48,7 +52,7 @@ struct ConnectView: View {
     }
 
     @ViewBuilder private func invitation(_ code: String) -> some View {
-        if host.address != nil, host.tailscaleAddress != nil {
+        if canChoose, host.address != nil, host.tailscaleAddress != nil {
             Picker("Where you use it", selection: $isForHome) {
                 Text("Anywhere").tag(false)
                 Text("This Wi-Fi only").tag(true)
@@ -60,15 +64,7 @@ struct ConnectView: View {
         if let address = usesHome ? host.address : host.tailscaleAddress {
             Text("Scan this with your iPhone’s camera").font(.headline)
             // Holds only the address. The code is typed, so a photo of this lets nobody in.
-            if let picture = Self.qrCode(for: address) {
-                Image(nsImage: picture)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 170, height: 170)
-                    .padding(10)
-                    .background(.white, in: .rect(cornerRadius: 10))
-                    .accessibilityLabel("QR code with the address")
-            }
+            QRCode(text: address, label: "QR code with the address")
             Text("Or open this address in Safari").foregroundStyle(.secondary)
             HStack {
                 Text(verbatim: address).textSelection(.enabled)
@@ -93,16 +89,5 @@ struct ConnectView: View {
             .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
         Text("Anyone who enters this code can see and control your Mac. It works once and changes after 5 minutes. Use only Wi-Fi you trust.")
             .foregroundStyle(.secondary)
-    }
-
-    private static func qrCode(for text: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        // One pixel per square would be drawn with soft edges.
-        guard let image = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
-            let picture = CIContext().createCGImage(image, from: image.extent)
-        else { return nil }
-        return NSImage(cgImage: picture, size: image.extent.size)
     }
 }

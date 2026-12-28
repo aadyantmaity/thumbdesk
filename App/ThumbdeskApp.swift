@@ -41,6 +41,7 @@ private struct MenuContent: View {
         } else {
             Button("Connect iPhone…") { controller.showConnectWindow() }
         }
+        Button("Use Away from Home…") { controller.showAwayWindow() }
         Button("Show Screen Preview") { controller.showPreviewWindow() }
         Button("Settings…") { controller.showSettingsWindow() }
             .keyboardShortcut(",")

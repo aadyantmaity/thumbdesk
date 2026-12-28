@@ -22,7 +22,7 @@ struct ControlView: View {
                 HStack {
                     Button("Not Now", action: close).keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Open System Settings", action: openSettings)
+                    Button("Open System Settings", action: { SystemSettings.open(.accessibility) })
                     Button("Ask for Permission") { permission.request() }
                         .keyboardShortcut(.defaultAction)
                 }
@@ -37,10 +37,5 @@ struct ControlView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-    }
-
-    private func openSettings() {
-        let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
     }
 }
