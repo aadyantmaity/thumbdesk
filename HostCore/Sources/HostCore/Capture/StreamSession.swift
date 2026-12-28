@@ -197,7 +197,7 @@ extension StreamSession: SCStreamOutput, SCStreamDelegate {
         onFrame(
             CapturedFrame(
                 pixelBuffer: pixelBuffer, timestamp: sampleBuffer.presentationTimeStamp,
-                region: regions.region(for: size), displayShape: displayShape.withLock { $0 }))
+                region: regions.region(for: size), displayShape: displayShape.withLock { $0 }, display: display))
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {

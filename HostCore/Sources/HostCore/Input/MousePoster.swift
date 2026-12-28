@@ -62,7 +62,7 @@ enum MousePoster {
     private static let log = Logger(subsystem: "app.thumbdesk.mac", category: "input")
 
     /// With `isDryRun`, nothing happens on the Mac. The log gets the kind of event, never the place.
-    static func system(isDryRun: Bool) -> MouseController.System {
+    static func system(isDryRun: Bool, display: @escaping () -> CGRect) -> MouseController.System {
         MouseController.System(
             post: { event in
                 if isDryRun {
@@ -71,7 +71,7 @@ enum MousePoster {
                     Self.event(for: event)?.post(tap: .cghidEventTap)
                 }
             },
-            display: { CGDisplayBounds(CGMainDisplayID()) },
+            display: display,
             cursor: { CGEvent(source: nil)?.location ?? .zero },
             schedule: { delay, action in
                 Task {

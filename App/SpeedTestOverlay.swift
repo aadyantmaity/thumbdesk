@@ -9,9 +9,8 @@ final class SpeedTestOverlay: SpeedTestScreen {
     private var hideTimer: Task<Void, Never>?
     private static let markerSize: CGFloat = 72
 
-    func flash(isOdd: Bool) -> MarkerPosition? {
-        // The shared display is the first screen, the one with the menu bar.
-        guard let screen = NSScreen.screens.first?.frame else { return nil }
+    func flash(isOdd: Bool, display: CGDirectDisplayID) -> MarkerPosition? {
+        guard let screen = NSScreen.with(id: display)?.frame else { return nil }
         let frame = NSRect(
             x: screen.minX + 24, y: screen.midY - Self.markerSize / 2,
             width: Self.markerSize, height: Self.markerSize)
@@ -37,10 +36,10 @@ final class SpeedTestOverlay: SpeedTestScreen {
             x: (frame.midX - screen.minX) / screen.width, y: (screen.maxY - frame.midY) / screen.height)
     }
 
-    func setTestPage(visible: Bool) {
+    func showTestPage(display: CGDirectDisplayID) {
         page?.close()
         page = nil
-        guard visible, let screen = NSScreen.screens.first?.visibleFrame else { return }
+        guard let screen = NSScreen.with(id: display)?.visibleFrame else { return }
         let left = Self.markerSize + 60
         let window = makeWindow(
             NSRect(

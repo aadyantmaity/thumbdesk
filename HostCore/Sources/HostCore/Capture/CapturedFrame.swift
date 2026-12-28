@@ -32,14 +32,16 @@ public struct CapturedFrame: @unchecked Sendable {
     public let region: CaptureRegion
     /// Width divided by height of the whole display.
     public let displayShape: Double
+    public let display: UInt32
 
     public init(
         pixelBuffer: CVPixelBuffer, timestamp: CMTime, region: CaptureRegion = .full,
-        displayShape: Double? = nil
+        displayShape: Double? = nil, display: UInt32 = 0
     ) {
         self.pixelBuffer = pixelBuffer
         self.timestamp = timestamp
         self.region = region
+        self.display = display
         self.displayShape =
             displayShape
             ?? Double(CVPixelBufferGetWidth(pixelBuffer)) / Double(CVPixelBufferGetHeight(pixelBuffer))

@@ -11,6 +11,7 @@ export class Menu {
     this.main = find("#menu-main");
     this.settings = find("#settings");
     this.apps = find("#app-list");
+    this.displays = find("#displays");
     this.volume = find("#volume");
     this.slider = find("#volume input");
     this.question = find("#sleep-question");
@@ -36,6 +37,7 @@ export class Menu {
       this.#hasAsked = true;
     } else if (message.t === "menu") {
       this.#showApps(message.apps, message.front);
+      this.#showDisplays(message.displays ?? [], message.display);
       this.volume.hidden = typeof message.volume !== "number";
       if (!this.volume.hidden) this.#showVolume(message.volume);
     } else if (message.t === "icon") {
@@ -95,6 +97,23 @@ export class Menu {
   #leave() {
     this.close();
     this.onSwitch();
+  }
+
+  /** With one display there is nothing to choose. */
+  #showDisplays(displays, current) {
+    this.displays.hidden = displays.length < 2;
+    const buttons = displays.map(({ id, name }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name;
+      button.setAttribute("aria-pressed", String(id === current));
+      button.onclick = () => {
+        this.send({ t: "display", id });
+        this.close();
+      };
+      return button;
+    });
+    this.displays.replaceChildren(...buttons);
   }
 
   #showApps(apps, front) {

@@ -16,7 +16,7 @@ scripts/test.sh
 
 ## Safety
 
-- **It comes back by itself.** The page reconnects when you return to it. In Settings on the Mac you can keep the Mac awake while it is plugged in.
+- **It comes back by itself.** The page reconnects when you return to it. In Settings on the Mac you can keep the Mac awake while it is plugged in, and open Thumbdesk at login.
 - **A new phone needs a code.** Thumbdesk shows 4 digits on the Mac, only while you add a phone. The code works once and changes after 5 minutes. After 10 wrong tries, someone at the Mac has to show a new one.
 - **You can remove a phone** in Settings. It is cut off at once.
 - **Only private networks.** Thumbdesk listens only on home network and Tailscale addresses. It uses no company server.

@@ -29,6 +29,8 @@ private final class FakeSession: CaptureSession {
 private final class FakeMac {
     var permission = PermissionSignals(preflight: true, seesOtherWindowTitles: true)
     var requests = 0
+    let displays = FakeDisplays()
+    var captured: [CGDirectDisplayID] = []
     var sessions: [FakeSession] = []
     var fireTimer: (@MainActor @Sendable () -> Void)?
     var send: (@MainActor @Sendable (CaptureMachine.Event) -> Void)?
@@ -39,10 +41,11 @@ private final class FakeMac {
             requestAccess: { self.requests += 1 },
             display: {
                 let size = PixelSize(width: 1920, height: 1080)
-                return DisplaySnapshot(id: 1, points: size, pixels: size)
+                return DisplaySnapshot(id: self.displays.choice.current, points: size, pixels: size)
             },
             displayIsAsleep: { false },
-            makeSession: { _, onFrame, onEvent in
+            makeSession: { display, onFrame, onEvent in
+                self.captured.append(display)
                 let session = FakeSession(onFrame: onFrame, onEvent: onEvent)
                 self.sessions.append(session)
                 return session
@@ -63,8 +66,24 @@ struct ScreenCapturerTests {
     private let mac = FakeMac()
     private let size = PixelSize(width: 1920, height: 1080)
 
+    @Test func anotherDisplayReplacesThePictureAndUnpluggingItGoesBack() {
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
+        capturer.start(for: .phone)
+        mac.sessions[0].onEvent(.started(size))
+        capturer.quality.region = CaptureRegion(x: 0, y: 0, width: 0.5, height: 0.5)
+        #expect(!capturer.show(display: 9) && mac.captured == [1], "no such display")
+        #expect(capturer.show(display: 2) && mac.captured == [1, 2])
+        #expect(mac.sessions[0].isStopped && capturer.quality.region == .full)
+        mac.sessions[1].onEvent(.started(size))
+        #expect(capturer.show(display: 2) && mac.captured == [1, 2], "already there")
+        mac.displays.connected = [1, 3]
+        mac.send?(.displaysChanged)
+        #expect(mac.captured == [1, 2, 1] && mac.sessions[1].isStopped)
+        #expect(capturer.state == .starting)
+    }
+
     @Test func captureRunsWhileAnyoneNeedsIt() {
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         var stops = 0
         capturer.onStoppedByUser = { stops += 1 }
         capturer.start(for: .preview)
@@ -84,7 +103,7 @@ struct ScreenCapturerTests {
     }
 
     @Test func publishesFramesAndKeepsTheLastOne() {
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         capturer.start()
         #expect(mac.sessions.count == 1 && mac.sessions[0].isStarted)
         mac.sessions[0].onEvent(.started(size))
@@ -103,7 +122,7 @@ struct ScreenCapturerTests {
     }
 
     @Test func stopDuringStartIgnoresEverythingLate() {
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         capturer.start()
         capturer.stop()
         #expect(mac.sessions[0].isStopped)
@@ -114,7 +133,7 @@ struct ScreenCapturerTests {
     }
 
     @Test func retriesWithANewStream() {
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         capturer.start()
         mac.sessions[0].onEvent(.failed(.other))
         #expect(capturer.state == .retrying(attempt: 1))
@@ -128,7 +147,7 @@ struct ScreenCapturerTests {
     }
 
     @Test func excludedWindowsReachRunningAndNewStreams() {
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         capturer.excludedWindowIDs = [7]
         capturer.start()
         #expect(mac.sessions[0].excluded == [[7]])
@@ -145,7 +164,7 @@ struct ScreenCapturerTests {
 
     @Test func onlyRequestPermissionAsksMacOS() {
         mac.permission = PermissionSignals(preflight: false, seesOtherWindowTitles: false)
-        let capturer = ScreenCapturer(system: mac.system)
+        let capturer = ScreenCapturer(system: mac.system, displays: mac.displays.choice)
         capturer.start()
         capturer.refreshPermission()
         #expect(capturer.state == .needsPermission)

@@ -126,12 +126,14 @@ extension Desktop {
 @MainActor
 final class MenuReporter {
     private let desktop: Desktop
+    private let displays: DisplayChoice
     private let send: (Data) -> Void
     private var sentIcons: Set<Int32> = []
     private var icons: Task<Void, Never>?
 
-    init(desktop: Desktop, send: @escaping (Data) -> Void) {
+    init(desktop: Desktop, displays: DisplayChoice, send: @escaping (Data) -> Void) {
         self.desktop = desktop
+        self.displays = displays
         self.send = send
     }
 
@@ -140,7 +142,8 @@ final class MenuReporter {
         send(
             MenuMessage(
                 apps: apps.map { .init(id: $0.id, name: $0.name) }, front: desktop.front()?.id,
-                volume: desktop.volume()))
+                volume: desktop.volume(),
+                displays: displays.items, display: displays.current))
         icons?.cancel()
         icons = Task {
             for app in apps where !sentIcons.contains(app.id) {
@@ -168,6 +171,8 @@ final class MenuReporter {
         var front: Int32?
         /// Missing if the Mac's output has no volume.
         var volume: Double?
+        var displays: [DisplayChoice.Item]
+        var display: UInt32
     }
     private struct IconMessage: Encodable {
         var v = 1, t = "icon"

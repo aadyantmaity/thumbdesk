@@ -13,7 +13,8 @@ struct DesktopTests {
         let desktop = Desktop(
             front: { apps[0] }, apps: { apps }, icon: { Data([UInt8($0.id)]) }, activate: { _ in },
             run: { _ in }, volume: { volume }, setVolume: { _ in })
-        let reporter = MenuReporter(desktop: desktop) { data in
+        let displays = FakeDisplays()
+        let reporter = MenuReporter(desktop: desktop, displays: displays.choice) { data in
             sent.append((try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:])
         }
         func wait(for count: Int) async {
@@ -25,6 +26,8 @@ struct DesktopTests {
         #expect(sent.map { $0["t"] as? String } == ["menu", "icon", "icon"])
         #expect((sent[0]["apps"] as? [[String: Any]])?.map { $0["name"] as? String } == ["One \"1\"", "Two"])
         #expect(sent[0]["front"] as? Int == 1 && sent[0]["volume"] as? Double == 0.25)
+        #expect((sent[0]["displays"] as? [[String: Any]])?.map { $0["name"] as? String } == ["Main", "Left", "Display 3"])
+        #expect(sent[0]["display"] as? Int == 1)
         #expect(sent[1]["png"] as? String == "AQ==")
         apps.append(OpenApp(id: 3, name: "Three"))
         volume = nil
@@ -50,8 +53,10 @@ struct DesktopTests {
         #expect(try read(#""ping""#) == .ping)
         #expect(try read(#""volume","level":0.5"#) == .volume(0.5))
         #expect(try read(#""activate","id":42"#) == .activate(app: 42))
+        #expect(try read(#""display","id":2"#) == .display(2))
         #expect(try read(#""mac","do":"mission-control""#) == .mac(.missionControl))
         for bad in [
+            #""display""#, #""display","id":-1"#, #""display","id":"2""#,
             #""activate""#, #""activate","id":"42""#, #""activate","id":99999999999"#, #""activate","id":1.5"#,
             #""mac""#, #""volume""#, #""volume","level":1.1"#, #""volume","level":-1"#, #""mac","do":"restart""#, #""mac","do":"""#,
         ] {

@@ -1,4 +1,4 @@
-/// The main display as last seen. Any difference means the stream must be rebuilt.
+/// The shared display as last seen. Any difference means the stream must be rebuilt.
 struct DisplaySnapshot: Equatable, Sendable {
     var id: UInt32
     var points: PixelSize

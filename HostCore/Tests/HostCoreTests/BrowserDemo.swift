@@ -33,12 +33,27 @@ struct BrowserDemo {
     func serve() async throws {
         let environment = ProcessInfo.processInfo.environment
         let size = PixelSize(width: 1920, height: 1248)
+        let displays = FakeDisplays()
+        if environment["THUMBDESK_DEMO_DISPLAYS"] == nil { displays.connected = [1] }
+        var sendEvent: ((CaptureMachine.Event) -> Void)?
         let system = CaptureSystem(
             permission: { PermissionSignals(preflight: true, seesOtherWindowTitles: true) },
-            requestAccess: {}, display: { DisplaySnapshot(id: 1, points: size, pixels: size) },
+            requestAccess: {},
+            display: {
+                let size = displays.choice.current == 1 ? size : PixelSize(width: 1920, height: 1080)
+                return DisplaySnapshot(id: displays.choice.current, points: size, pixels: size)
+            },
             displayIsAsleep: { false },
-            makeSession: { _, onFrame, onEvent in
-                Painter(size: size, onFrame: onFrame) { onEvent(.started(size)) }
+            makeSession: { display, onFrame, onEvent in
+                print("DEMO captures display \(display)")
+                let size = display == 1 ? size : PixelSize(width: 1920, height: 1080)
+                let onDisplay: @Sendable (CapturedFrame) -> Void = {
+                    onFrame(
+                        CapturedFrame(
+                            pixelBuffer: $0.pixelBuffer, timestamp: $0.timestamp, region: $0.region,
+                            displayShape: $0.displayShape, display: display))
+                }
+                return Painter(size: size, onFrame: onDisplay) { onEvent(.started(size)) }
             },
             schedule: { delay, action in
                 Task {
@@ -46,11 +61,14 @@ struct BrowserDemo {
                     if !Task.isCancelled { action() }
                 }
             },
-            observe: { _ in nil })
+            observe: { report in
+                sendEvent = report
+                return nil
+            })
         if let start = environment["START_MBPS"].flatMap(Double.init) {
             PeerSession.forcedStart = start
         }
-        let capturer = ScreenCapturer(system: system)
+        let capturer = ScreenCapturer(system: system, displays: displays.choice)
         let started = ContinuousClock.now
         var pretendCursor = CGPoint(x: 700, y: 400)
         let host = PhoneHost(
@@ -59,14 +77,14 @@ struct BrowserDemo {
             mouse: MouseController(
                 system: MouseController.System(
                     post: { event in
-                        print("INPUT \(event.name)", ContinuousClock.now - started)
+                        print("INPUT \(event)", ContinuousClock.now - started)
                         fflush(stdout)
                         switch event {
                         case .move(let place, _), .drag(let place, _): pretendCursor = place
                         default: break
                         }
                     },
-                    display: { CGRect(x: 0, y: 0, width: 1470, height: 956) }, cursor: { pretendCursor },
+                    display: { displays.choice.bounds }, cursor: { pretendCursor },
                     schedule: system.schedule)),
             // The demo's text is not private, so it is printed.
             keyboard: KeyboardController(
@@ -117,6 +135,10 @@ struct BrowserDemo {
                 try? FileManager.default.removeItem(atPath: Self.linkFile! + ".stop")
                 host.disconnect()
             }
+            if displays.connected.count > 1, FileManager.default.fileExists(atPath: Self.linkFile! + ".unplug") {
+                displays.connected = [1]
+                sendEvent?(.displaysChanged)
+            }
             if FileManager.default.fileExists(atPath: Self.linkFile! + ".remove"), let phone = host.phones.phones.first {
                 print("DEMO removes \(phone.name)")
                 host.remove(phone)
@@ -131,11 +153,11 @@ private let marker = OSAllocatedUnfairLock<Bool?>(initialState: nil)
 
 @MainActor
 private final class PretendScreen: SpeedTestScreen {
-    func flash(isOdd: Bool) -> MarkerPosition? {
+    func flash(isOdd: Bool, display: CGDirectDisplayID) -> MarkerPosition? {
         marker.withLock { $0 = isOdd }
         return MarkerPosition(x: 0.04, y: 0.5)
     }
-    func setTestPage(visible: Bool) {}
+    func showTestPage(display: CGDirectDisplayID) {}
     func hideAll() { marker.withLock { $0 = nil } }
 }
 

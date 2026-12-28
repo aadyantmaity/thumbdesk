@@ -16,6 +16,8 @@ export class Screen {
   #view = WHOLE;
   #stage = { width: 1, height: 1 };
   #shape = 1.6;
+  /** The Mac's number for the display in the picture. */
+  #display;
   /** What pictures of each size show, as "1920x1248" → region. The Mac announces every size. */
   #regions = new Map();
   #region = EVERYTHING;
@@ -95,14 +97,25 @@ export class Screen {
   /** The Mac says which part of the display pictures of one size show. */
   handle(message) {
     if (message.t !== "picture") return;
-    const { width, height, x, y, w, h, shape } = message;
+    const { width, height, x, y, w, h, shape, display } = message;
+    const isOther = this.#display !== undefined && display !== this.#display;
+    this.#display = display;
+    // Nothing of the old display may stay, not even under the picture.
+    if (isOther) this.#forget();
     const key = `${width}x${height}`;
     this.#regions.delete(key);
     this.#regions.set(key, { x, y, w, h });
     if (this.#regions.size > 8) this.#regions.delete(this.#regions.keys().next().value);
     if (shape > 0) this.#shape = shape;
     this.#matchPicture();
-    this.#show(keepInside(this.#view, this.#stage, this.#shape));
+    this.#show(isOther ? WHOLE : keepInside(this.#view, this.#stage, this.#shape));
+  }
+
+  #forget() {
+    this.#regions.clear();
+    this.#typing = this.#before = null;
+    this.#hasKept = false;
+    this.backdrop.width = this.backdrop.height = 0;
   }
 
   /** What the person looks at, to come back to it after the page was closed. */

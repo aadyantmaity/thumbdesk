@@ -374,6 +374,24 @@ body {
   opacity: 0.4;
 }
 
+#displays {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+#displays[hidden] {
+  display: none;
+}
+
+#menu #displays button {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#menu #displays button[aria-pressed="true"],
 #menu #modes button[aria-pressed="true"],
 #menu #qualities button[aria-pressed="true"] {
   background: #fff;

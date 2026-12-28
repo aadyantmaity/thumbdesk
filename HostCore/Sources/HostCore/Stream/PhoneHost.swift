@@ -7,8 +7,8 @@ import os
 @MainActor
 public protocol SpeedTestScreen: AnyObject {
     /// Changes the color of a small square and says where it is. Odd is magenta, even is green.
-    func flash(isOdd: Bool) -> MarkerPosition?
-    func setTestPage(visible: Bool)
+    func flash(isOdd: Bool, display: CGDirectDisplayID) -> MarkerPosition?
+    func showTestPage(display: CGDirectDisplayID)
     func hideAll()
 }
 
@@ -68,7 +68,7 @@ public final class PhoneHost {
         let finder = TextFieldFinder()
         self.init(
             capturer: capturer, store: .keychain(),
-            mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun)),
+            mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun) { capturer.displays.bounds }),
             keyboard: KeyboardController(system: KeyboardPoster.system(isDryRun: isDryRun)),
             findField: { await finder.find() }, desktop: .real(isDryRun: isDryRun),
             controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission(),
@@ -223,7 +223,7 @@ public final class PhoneHost {
             focusWatch = isOn ? Task { await watchFocus(for: session) } : nil
         case .menu:
             guard isPhoneConnected else { return }
-            if menu == nil { menu = MenuReporter(desktop: desktop) { [weak session] in session?.send($0) } }
+            if menu == nil { menu = MenuReporter(desktop: desktop, displays: capturer.displays) { [weak session] in session?.send($0) } }
             menu?.report()
         case .volume(let level):
             guard isPhoneConnected, controlPermission.isAllowed else { return }
@@ -233,13 +233,22 @@ public final class PhoneHost {
                 let app = desktop.apps().first(where: { $0.id == id })
             else { return }
             desktop.activate(app)
+        case .display(let id):
+            guard isPhoneConnected else { return }
+            // A drag must not end on another display.
+            mouse.release()
+            guard capturer.show(display: id) else { return }
+            // Otherwise the phone would not see the pointer at all.
+            if controlPermission.isAllowed { mouse.handle(.moveTo(CGPoint(x: 0.5, y: 0.5))) }
         case .mac(let action):
             guard isPhoneConnected, controlPermission.isAllowed else { return }
             run(action)
         case .flash(let number):
-            if let position = testScreen?.flash(isOdd: number % 2 == 1) { session.send(position.message) }
+            if let position = testScreen?.flash(
+                isOdd: number % 2 == 1, display: capturer.displays.current)
+            { session.send(position.message) }
         case .test(let isOn):
-            if isOn { testScreen?.setTestPage(visible: true) } else { endTest() }
+            if isOn { testScreen?.showTestPage(display: capturer.displays.current) } else { endTest() }
         case .tune(let settings):
             log.notice(
                 "Settings: \(settings.size) wide, \(settings.fps) fps, \(settings.mbps) Mbps")

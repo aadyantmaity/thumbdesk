@@ -41,6 +41,7 @@ enum PhoneMessage: Equatable {
     case menu
     case volume(Double)
     case activate(app: Int32)
+    case display(UInt32)
     case mac(MacAction)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
     case result(SpeedResult)
@@ -126,6 +127,8 @@ enum PhoneMessage: Equatable {
             self = .volume(level)
         case "activate":
             self = .activate(app: try decoder.decode(Activate.self, from: data).id)
+        case "display":
+            self = .display(try decoder.decode(Display.self, from: data).id)
         case "mac":
             guard let action = MacAction(rawValue: try decoder.decode(Do.self, from: data).do) else {
                 throw Refused()
@@ -187,6 +190,7 @@ enum PhoneMessage: Equatable {
     private struct Click: Decodable { var b: MouseCommand.Button; var n: Int; var mods: [String]? }
     private struct Level: Decodable { var level: Double }
     private struct Activate: Decodable { var id: Int32 }
+    private struct Display: Decodable { var id: UInt32 }
     private struct Do: Decodable { var `do`: String }
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
@@ -216,6 +220,8 @@ struct PictureInfo: Equatable {
     var size: PixelSize
     var region: CaptureRegion
     var displayShape: Double
+    /// The phone starts with the whole display when this changes.
+    var display: UInt32
 
     init(_ frame: CapturedFrame) {
         size = PixelSize(
@@ -223,13 +229,14 @@ struct PictureInfo: Equatable {
             height: CVPixelBufferGetHeight(frame.pixelBuffer))
         region = frame.region
         displayShape = frame.displayShape
+        display = frame.display
     }
 
     var message: Data {
         Data(
             (#"{"v":1,"t":"picture","width":\#(size.width),"height":\#(size.height),"#
                 + #""x":\#(region.x),"y":\#(region.y),"w":\#(region.width),"h":\#(region.height),"#
-                + #""shape":\#(displayShape)}"#).utf8)
+                + #""shape":\#(displayShape),"display":\#(display)}"#).utf8)
     }
 }
 

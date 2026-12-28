@@ -36,14 +36,14 @@ struct CaptureSystem {
     /// Reports sleep, wake and display changes until the returned object is released.
     var observe: (@escaping @MainActor @Sendable (CaptureMachine.Event) -> Void) -> AnyObject?
 
-    static func live() -> CaptureSystem {
+    static func live(_ displays: DisplayChoice) -> CaptureSystem {
         // One queue for all streams keeps frames in order across a restart.
         let queue = DispatchQueue(label: "app.thumbdesk.capture", qos: .userInteractive)
         return CaptureSystem(
             permission: PermissionSignals.current,
             requestAccess: { _ = CGRequestScreenCaptureAccess() },
-            display: { DisplaySnapshot.main },
-            displayIsAsleep: { CGDisplayIsAsleep(CGMainDisplayID()) != 0 },
+            display: { DisplaySnapshot(of: displays.current) },
+            displayIsAsleep: { CGDisplayIsAsleep(displays.current) != 0 },
             makeSession: { display, onFrame, onEvent in
                 StreamSession(display: display, queue: queue, onFrame: onFrame, onEvent: onEvent)
             },
@@ -58,13 +58,12 @@ struct CaptureSystem {
 }
 
 extension DisplaySnapshot {
-    static var main: DisplaySnapshot? {
-        let id = CGMainDisplayID()
+    init?(of id: CGDirectDisplayID) {
         guard id != kCGNullDirectDisplay, CGDisplayIsOnline(id) != 0,
             let mode = CGDisplayCopyDisplayMode(id)
         else { return nil }
         let bounds = CGDisplayBounds(id)
-        return DisplaySnapshot(
+        self.init(
             id: id,
             points: PixelSize(width: Int(bounds.width), height: Int(bounds.height)),
             pixels: PixelSize(width: mode.pixelWidth, height: mode.pixelHeight))

@@ -4,7 +4,7 @@ import Observation
 /// Who needs the picture. Capture runs while there is at least one.
 public enum CaptureUser: Sendable { case preview, phone }
 
-/// Captures the main display. The interface reads `state` and never touches ScreenCaptureKit.
+/// Captures one display. The interface reads `state` and never touches ScreenCaptureKit.
 ///
 /// `CaptureMachine` makes the decisions. This class passes it events and carries out its effects.
 @MainActor
@@ -16,6 +16,7 @@ public final class ScreenCapturer {
     /// Size of the captured picture, once running.
     public private(set) var captureSize: PixelSize?
     public let frames = LatestFrame()
+    public let displays: DisplayChoice
     /// Windows left out of the picture, such as a preview that would otherwise show itself.
     /// Set it once a window exists. A running stream is updated without a restart.
     @ObservationIgnored public var excludedWindowIDs: [CGWindowID] = [] {
@@ -40,11 +41,13 @@ public final class ScreenCapturer {
     @ObservationIgnored private var observer: AnyObject?
 
     public convenience init() {
-        self.init(system: .live())
+        let displays = DisplayChoice.live()
+        self.init(system: .live(displays), displays: displays)
     }
 
-    init(system: CaptureSystem) {
+    init(system: CaptureSystem, displays: DisplayChoice) {
         self.system = system
+        self.displays = displays
         observer = system.observe { [weak self] event in self?.send(event) }
     }
 
@@ -58,6 +61,15 @@ public final class ScreenCapturer {
     public func stop(for user: CaptureUser = .preview) {
         users.remove(user)
         if users.isEmpty { send(.stopRequested) }
+    }
+
+    /// Captures another display from now on. Returns false if it is not connected.
+    func show(display id: CGDirectDisplayID) -> Bool {
+        guard displays.choose(id) else { return false }
+        // A zoomed part of the old display means nothing on the new one.
+        quality.region = .full
+        send(.displaysChanged)
+        return true
     }
 
     /// Shows the macOS prompt the first time. Later calls have no visible effect.

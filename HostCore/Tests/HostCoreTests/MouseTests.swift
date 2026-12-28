@@ -144,7 +144,7 @@ struct MouseTests {
             .move(place, by: by), .drag(place, by: by), .down(.left, place, count: 2),
             .up(.right, place, count: 1), .scroll(x: 123, y: 456),
         ]
-        let system = MousePoster.system(isDryRun: true)
+        let system = MousePoster.system(isDryRun: true) { CGRect(x: 0, y: 0, width: 100, height: 100) }
         for event in events { system.post(event) }
         #expect(events.map(\.name) == ["move", "drag", "left down 2", "right up 1", "scroll"])
     }
