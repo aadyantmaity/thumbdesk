@@ -82,6 +82,7 @@ public final class PhoneHost {
         case .connected:
             isPhoneConnected = true
             Task { await logEncoder(of: session) }
+            Task { await logNumbers(of: session) }
         case .ended: disconnect()
         }
     }
@@ -96,6 +97,13 @@ public final class PhoneHost {
                     "Encoder: \(encoder.name, privacy: .public), hardware: \(hardware, privacy: .public)")
                 return
             }
+        }
+    }
+
+    private func logNumbers(of session: PeerSession) async {
+        while session === self.session {
+            if let report = await session.report() { log.notice("\(report, privacy: .public)") }
+            try? await Task.sleep(for: .seconds(1))
         }
     }
 

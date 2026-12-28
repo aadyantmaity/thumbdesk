@@ -1,4 +1,5 @@
 import CoreMedia
+import CoreText
 import Foundation
 import Testing
 
@@ -10,9 +11,16 @@ import Testing
 ///     THUMBDESK_DEMO=/tmp/link.txt swift test --package-path HostCore --filter BrowserDemo
 ///
 /// The link is written to that file. The picture moves for 8 seconds of every 16, then stays still.
+/// With THUMBDESK_DEMO_TEXT=1 it is a page of small text that stays still for 4 seconds and then
+/// scrolls for 8, over and over, to judge sharpness.
 @MainActor
 struct BrowserDemo {
     nonisolated static let linkFile = ProcessInfo.processInfo.environment["THUMBDESK_DEMO"]
+
+    nonisolated static let textJumps =
+        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "jump"
+    nonisolated static let showsText =
+        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] != nil
 
     @Test(.enabled(if: linkFile != nil), .timeLimit(.minutes(5)))
     func serve() async throws {
@@ -32,6 +40,12 @@ struct BrowserDemo {
                 }
             },
             observe: { _ in nil })
+        if let start = environment["START_MBPS"].flatMap(Double.init) {
+            PeerSession.startBitrate = Int(start * 1_000_000)
+        }
+        if let limit = environment["MAX_MBPS"].flatMap(Double.init) {
+            PeerSession.maxBitrate = Int(limit * 1_000_000)
+        }
         let capturer = ScreenCapturer(system: system)
         let host = PhoneHost(capturer: capturer)
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")
@@ -71,7 +85,11 @@ private final class Painter: CaptureSession {
         task = Task.detached { [size, onFrame] in
             var number = 0
             while !Task.isCancelled {
-                if number / 480 % 2 == 0 { onFrame(paint(number, size)) }
+                if BrowserDemo.showsText {
+                    if number % 720 >= 240 || number % 60 == 0 { onFrame(paintText(number, size)) }
+                } else if number / 480 % 2 == 0 {
+                    onFrame(paint(number, size))
+                }
                 number += 1
                 try? await Task.sleep(for: .microseconds(16_000))
             }
@@ -82,24 +100,66 @@ private final class Painter: CaptureSession {
     func exclude(_ windows: [CGWindowID]) {}
 }
 
+/// Light text on dark gray, like a terminal, three screens long.
+private let textPage: (data: Data, row: Int, height: Int) = {
+    let width = 1920, height = 1248 * 3
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+    context.setFillColor(gray: 0.16, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let attributes = [
+        kCTFontAttributeName: CTFontCreateWithName("Menlo" as CFString, 15, nil),
+        kCTForegroundColorAttributeName: CGColor(gray: 0.85, alpha: 1),
+    ] as CFDictionary
+    for line in 0..<(height / 20) {
+        let text = "\(line) The quick brown fox jumps over the lazy dog. \(line * 7919) "
+            + "func start(for user: CaptureUser) { users.insert(user) } // 0O1lI|{}[]() \(line * 104_729) "
+        let string = CFAttributedStringCreate(nil, (text + text) as CFString, attributes)!
+        context.textPosition = CGPoint(x: 12, y: height - 20 * (line + 1))
+        CTLineDraw(CTLineCreateWithAttributedString(string), context)
+    }
+    return (Data(bytes: context.data!, count: width * height), width, height)
+}()
+
+private func paintText(_ number: Int, _ size: PixelSize) -> CapturedFrame {
+    let moved = number / 720 * 480 + max(0, number % 720 - 240)
+    // With THUMBDESK_DEMO_TEXT=jump the whole page changes 10 times a second, like switching windows.
+    let step = BrowserDemo.textJumps ? moved / 6 * 7919 : moved * 12
+    let top = step % (textPage.height - size.height)
+    return makePicture(size) { base, row in
+        textPage.data.withUnsafeBytes { page in
+            for y in 0..<size.height {
+                memcpy(base + y * row, page.baseAddress! + (top + y) * textPage.row, size.width)
+            }
+        }
+    }
+}
+
 /// Gray, with a bright bar that moves.
 private func paint(_ number: Int, _ size: PixelSize) -> CapturedFrame {
+    makePicture(size) { base, row in
+        memset(base, 90, row * size.height)
+        let x = number * 8 % (size.width - 200)
+        for y in 0..<size.height { memset(base + y * row + x, 230, 200) }
+    }
+}
+
+/// Makes a picture without color. The closure fills in the brightness.
+private func makePicture(
+    _ size: PixelSize, _ draw: (_ base: UnsafeMutableRawPointer, _ row: Int) -> Void
+) -> CapturedFrame {
     var made: CVPixelBuffer?
     let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
     CVPixelBufferCreate(
         nil, size.width, size.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes, &made)
     let buffer = made!
     CVPixelBufferLockBaseAddress(buffer, [])
-    for plane in 0...1 {
-        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
-        let height = CVPixelBufferGetHeightOfPlane(buffer, plane)
-        let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!
-        memset(base, plane == 0 ? 90 : 128, row * height)
-        if plane == 0 {
-            let x = number * 8 % (size.width - 200)
-            for y in 0..<height { memset(base + y * row + x, 230, 200) }
-        }
-    }
+    memset(
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 1)!, 128,
+        CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) * CVPixelBufferGetHeightOfPlane(buffer, 1))
+    draw(
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!, CVPixelBufferGetBytesPerRowOfPlane(buffer, 0))
     CVPixelBufferUnlockBaseAddress(buffer, [])
     return CapturedFrame(pixelBuffer: buffer, timestamp: CMClockGetTime(CMClockGetHostTimeClock()))
 }
