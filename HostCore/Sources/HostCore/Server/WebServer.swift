@@ -6,7 +6,6 @@ final class WebServer {
     static let preferredPort: UInt16 = 8765
     private(set) var port: UInt16?
     private var servers: [String: HTTPServer] = [:]
-    private var wanted: Set<String> = []
     private let firstPort: UInt16
     private let makeHandler: (_ host: String) -> RequestHandler
 
@@ -19,9 +18,7 @@ final class WebServer {
     }
 
     /// Starts and stops servers until exactly these addresses are served, as far as macOS allows.
-    /// Do not call it again before it returns.
-    func listen(on wanted: [String]) async {
-        self.wanted = Set(wanted)
+    func listen(on wanted: [String]) {
         for (address, server) in servers where !wanted.contains(address) {
             servers[address] = nil
             server.stop()
@@ -31,7 +28,7 @@ final class WebServer {
             var ports = (0..<5).map { firstPort + $0 }
             if let port { ports = servers.isEmpty ? [port] + ports : [port] }
             for port in ports {
-                if await start(address, port) {
+                if start(address, port) {
                     self.port = port
                     break
                 }
@@ -39,27 +36,11 @@ final class WebServer {
         }
     }
 
-    private func start(_ address: String, _ port: UInt16) async -> Bool {
+    private func start(_ address: String, _ port: UInt16) -> Bool {
         let handler = makeHandler("\(address):\(port)")
-        guard let server = try? HTTPServer(address: address, port: port, handler: handler.handle),
-            await server.run()
-        else { return false }
-        servers[address] = server
-        Task { [weak self] in
-            // Ends when stopped, or if macOS takes the address away.
-            await server.waitUntilEnd()
-            guard let self, servers[address] === server else { return }
-            server.stop()
-            servers[address] = nil
-            // Nothing else would bring it back while the network stays the same.
-            while wanted.contains(address), servers[address] == nil {
-                try? await Task.sleep(for: .seconds(1))
-                guard wanted.contains(address), servers[address] == nil else { return }
-                if await start(address, port) { return }
-            }
-        }
-        return true
+        servers[address] = try? HTTPServer(address: address, port: port, handler: handler.handle)
+        return servers[address] != nil
     }
 
-    func stop() async { await listen(on: []) }
+    func stop() { listen(on: []) }
 }

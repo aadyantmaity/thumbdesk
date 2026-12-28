@@ -53,8 +53,6 @@ public final class PhoneHost {
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var phoneID: UUID?
     @ObservationIgnored private var codeTimer: Task<Void, Never>?
-    @ObservationIgnored private var isUpdatingAddresses = false
-    @ObservationIgnored private var needsAddressUpdate = false
     @ObservationIgnored private(set) var session: PeerSession?
     /// Counts connection attempts and disconnects, so an attempt can tell that it is out of date.
     @ObservationIgnored private var attempt = 0
@@ -105,7 +103,7 @@ public final class PhoneHost {
                 pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
                 offer: { [weak self] in try await self.orFail().accept(key: $0, offer: $1) })
             server = WebServer { RequestHandler(page: page, host: $0, limit: limit, api: api) }
-            await updateAddresses()
+            updateAddresses()
             watchNetwork()
             watchSleep()
             state = .ready
@@ -393,7 +391,7 @@ public final class PhoneHost {
     private func watchNetwork() {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] _ in
-            Task { @MainActor in await self?.updateAddresses() }
+            Task { @MainActor in self?.updateAddresses() }
         }
         monitor.start(queue: .main)
         network = monitor
@@ -410,18 +408,12 @@ public final class PhoneHost {
         }
     }
 
-    private func updateAddresses() async {
-        needsAddressUpdate = true
-        guard !isUpdatingAddresses, let server else { return }
-        isUpdatingAddresses = true
-        while needsAddressUpdate {
-            needsAddressUpdate = false
-            let wanted = LocalAddress.current()
-            await server.listen(on: wanted)
-            ips = wanted.filter { server.addresses.contains($0) }
-            port = server.port
-        }
-        isUpdatingAddresses = false
+    private func updateAddresses() {
+        guard let server else { return }
+        let wanted = LocalAddress.current()
+        server.listen(on: wanted)
+        ips = wanted.filter { server.addresses.contains($0) }
+        port = server.port
     }
 }
 

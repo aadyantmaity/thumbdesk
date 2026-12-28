@@ -98,14 +98,12 @@ struct HTTPServerTests {
     private func serve(
         _ port: UInt16, _ limits: HTTPServer.Limits = HTTPServer.Limits(),
         _ handler: @escaping HTTPServer.Handler = { _ in HTTPResponse(status: 200, body: Data("hello".utf8)) }
-    ) async throws -> HTTPServer {
-        let server = try HTTPServer(address: "127.0.0.1", port: port, limits: limits, handler: handler)
-        try #require(await server.run())
-        return server
+    ) throws -> HTTPServer {
+        try HTTPServer(address: "127.0.0.1", port: port, limits: limits, handler: handler)
     }
 
     @Test func twoRequestsCanShareAConnection() async throws {
-        let server = try await serve(28_761) { HTTPResponse(status: 200, body: Data("\($0.path) \($0.sender)".utf8)) }
+        let server = try serve(28_761) { HTTPResponse(status: 200, body: Data("\($0.path) \($0.sender)".utf8)) }
         defer { server.stop() }
         let client = try #require(RawClient(port: 28_761))
         client.send("GET /one HTTP/1.1\r\nHost: a\r\n\r\n")
@@ -118,7 +116,7 @@ struct HTTPServerTests {
 
     @Test func aRequestHiddenInABodyIsNeverRun() async throws {
         let paths = OSAllocatedUnfairLock(initialState: [String]())
-        let server = try await serve(28_762) { request in
+        let server = try serve(28_762) { request in
             paths.withLock { $0.append(request.path) }
             return HTTPResponse(status: 403)
         }
@@ -134,7 +132,7 @@ struct HTTPServerTests {
     }
 
     @Test func slowAndEndlessSendersAreCutOff() async throws {
-        let server = try await serve(28_763, HTTPServer.Limits(time: .seconds(1)))
+        let server = try serve(28_763, HTTPServer.Limits(time: .seconds(1)))
         defer { server.stop() }
         let silent = try #require(RawClient(port: 28_763)), slow = try #require(RawClient(port: 28_763))
         silent.send("GET / HT")
@@ -155,7 +153,7 @@ struct HTTPServerTests {
     }
 
     @Test func manyConnectionsAreRefusedAndTheServerGoesOn() async throws {
-        let server = try await serve(28_764, HTTPServer.Limits(time: .seconds(2)))
+        let server = try serve(28_764, HTTPServer.Limits(time: .seconds(2)))
         defer { server.stop() }
         // macOS itself turns some away when so many come at once.
         var held = (0..<300).compactMap { _ in RawClient(port: 28_764) }
@@ -169,14 +167,28 @@ struct HTTPServerTests {
         #expect(await next.readToEnd(seconds: 3)?.contains("hello") == true)
     }
 
+    /// Tailscale's address behaves differently from the others, so the real ones are tried.
+    @Test func thisMacsOwnAddressesAnswer() async throws {
+        for address in LocalAddress.current() {
+            let server = try HTTPServer(address: address, port: 28_766) { _ in
+                HTTPResponse(status: 200, body: Data(repeating: 65, count: 300_000))
+            }
+            defer { server.stop() }
+            let url = try #require(URL(string: "http://\(address):28766/"))
+            let (data, _) = try await URLSession(configuration: .ephemeral).data(from: url)
+            #expect(data.count == 300_000)
+        }
+    }
+
     @Test func aStoppedServerLetsGoOfEveryone() async throws {
-        let server = try await serve(28_765)
+        let server = try serve(28_765)
         let client = try #require(RawClient(port: 28_765))
         try await Task.sleep(for: .milliseconds(100))
         server.stop()
         #expect(await client.readToEnd(seconds: 2) != nil)
+        for _ in 0..<100 where RawClient(port: 28_765) != nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(RawClient(port: 28_765) == nil)
-        let again = try await serve(28_765)
+        let again = try serve(28_765)
         again.stop()
     }
 }

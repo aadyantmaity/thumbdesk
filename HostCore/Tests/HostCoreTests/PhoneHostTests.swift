@@ -157,7 +157,7 @@ struct PhoneHostTests {
         await Task.yield()
         try await Task.sleep(for: .milliseconds(1))
         rig.host.disconnect()
-        let answer = try? await joining.value
+        _ = try? await joining.value
         #expect(rig.host.session == nil)
         rig.host.disconnect(); phone.pc.close()
     }

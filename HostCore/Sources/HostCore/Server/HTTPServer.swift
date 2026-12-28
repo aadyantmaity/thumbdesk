@@ -1,9 +1,12 @@
+import Darwin
 import Foundation
-import Network
 import os
 
 /// A small web server on one address, with limits on everything that somebody on the network can
 /// make it do: how much, how long, and how many at once.
+///
+/// It uses plain sockets. Network.framework accepts connections to a Tailscale address of this Mac,
+/// but then fails with "address already in use" (macOS 27.0.1).
 final class HTTPServer: Sendable {
     typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
 
@@ -15,152 +18,210 @@ final class HTTPServer: Sendable {
         var time: Duration = .seconds(10)
     }
 
-    private struct Open { var connections: [ObjectIdentifier: (sender: String, connection: NWConnection)] = [:] }
+    private struct State {
+        var isStopped = false
+        var open: [ObjectIdentifier: (sender: String, socket: Socket)] = [:]
+    }
 
-    private let listener: NWListener
+    private let source: any DispatchSourceRead
     private let handler: Handler
     private let limits: Limits
-    private let queue = DispatchQueue(label: "app.thumbdesk.web")
-    private let open = OSAllocatedUnfairLock(uncheckedState: Open())
-    /// Says once that the server is ready, or that it never will be.
-    private let start: AsyncStream<Bool>
-    /// Ends when the server does.
-    private let end: AsyncStream<Void>
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
+    /// Starts at once. Fails if macOS does not allow this address or port.
     init(address: String, port: UInt16, limits: Limits = Limits(), handler: @escaping Handler) throws {
-        guard let ip = IPv4Address(address), let port = NWEndpoint.Port(rawValue: port) else {
-            throw CocoaError(.formatting)
-        }
-        let parameters = NWParameters.tcp
-        (parameters.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
-        // Without this, the port is blocked for a while after a restart. It cannot be shared.
-        parameters.allowLocalEndpointReuse = true
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(ip), port: port)
-        listener = try NWListener(using: parameters)
+        let listener = try Socket(listeningOn: address, port: port)
         self.handler = handler
         self.limits = limits
-        let (start, started) = AsyncStream.makeStream(of: Bool.self)
-        let (end, ended) = AsyncStream.makeStream(of: Void.self)
-        self.start = start
-        self.end = end
-        listener.stateUpdateHandler = { state in
-            switch state {
-            case .ready: started.yield(true)
-            case .waiting, .failed, .cancelled:
-                started.yield(false)
-                ended.finish()
-            default: break
+        source = DispatchSource.makeReadSource(
+            fileDescriptor: listener.number, queue: DispatchQueue(label: "app.thumbdesk.web"))
+        source.setEventHandler { [weak self] in self?.accept(from: listener) }
+        // The only owner is the source, so the port is free once it is cancelled.
+        source.setCancelHandler { [listener] in _ = listener }
+        source.activate()
+    }
+
+    deinit { source.cancel() }
+
+    func stop() {
+        source.cancel()
+        let left = state.withLock { state in
+            state.isStopped = true
+            return state.open.values.map(\.socket)
+        }
+        left.forEach { $0.end() }
+    }
+
+    private func accept(from listener: Socket) {
+        while true {
+            let socket: Socket, sender: String
+            do {
+                guard let next = try listener.accept() else { return }
+                (socket, sender) = next
+            } catch {
+                // Probably no free files. The connection keeps waiting, so do not try again at once.
+                usleep(100_000)
+                return
+            }
+            let hasRoom = state.withLock { state in
+                guard !state.isStopped, state.open.count < limits.total,
+                    state.open.values.count(where: { $0.sender == sender }) < limits.perSender
+                else { return false }
+                state.open[ObjectIdentifier(socket)] = (sender, socket)
+                return true
+            }
+            // Without room, the socket closes here.
+            guard hasRoom else { continue }
+            Task {
+                await serve(socket, sender: sender)
+                socket.end()
+                _ = state.withLock { $0.open.removeValue(forKey: ObjectIdentifier(socket)) }
             }
         }
     }
 
-    /// Returns false if macOS does not allow this address or port.
-    func run() async -> Bool {
-        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
-        listener.start(queue: queue)
-        for await isReady in start {
-            if !isReady { stop() }
-            return isReady
-        }
-        return false
-    }
-
-    func waitUntilEnd() async { for await _ in end {} }
-
-    func stop() {
-        listener.cancel()
-        let left = open.withLockUnchecked { open in
-            defer { open.connections = [:] }
-            return open.connections.values.map(\.connection)
-        }
-        left.forEach { $0.cancel() }
-    }
-
-    private func accept(_ connection: NWConnection) {
-        let id = ObjectIdentifier(connection)
-        guard case .hostPort(.ipv4(let ip), _) = connection.endpoint else { return connection.cancel() }
-        let sender = ip.rawValue.map(String.init).joined(separator: ".")
-        let hasRoom = open.withLockUnchecked { open in
-            guard open.connections.count < limits.total,
-                open.connections.values.count(where: { $0.sender == sender }) < limits.perSender
-            else { return false }
-            open.connections[id] = (sender, connection)
-            return true
-        }
-        guard hasRoom else { return connection.cancel() }
-        connection.start(queue: queue)
-        Task {
-            await serve(connection, sender: sender)
-            connection.cancel()
-            _ = open.withLockUnchecked { $0.connections.removeValue(forKey: id) }
-        }
-    }
-
-    private func serve(_ connection: NWConnection, sender: String) async {
-        while true {
-            let request: HTTPRequest
+    private func serve(_ socket: Socket, sender: String) async {
+        var isOpen = true
+        while isOpen {
+            var answer: HTTPResponse
             do {
-                guard let next = try await withTimeLimit(connection, { try await Self.nextRequest(from: connection) })
+                guard var request = try await withTimeLimit(socket, { try await Self.nextRequest(from: socket) })
                 else { return }
-                request = next
+                request.sender = sender
+                answer = await handler(request)
+                isOpen = answer.status == 200 && request.headers["connection"]?.lowercased() != "close"
             } catch let refused as HTTPReader.Refused {
                 // What the sender does after this is not read any more.
-                let answer = HTTPResponse(status: refused.status)
-                try? await withTimeLimit(connection) { try await Self.send(answer.data(keepsOpen: false), on: connection) }
-                return
+                answer = HTTPResponse(status: refused.status)
+                isOpen = false
             } catch { return }
-            var identified = request
-            identified.sender = sender
-            let answer = await handler(identified)
-            let keepsOpen = answer.status == 200 && request.headers["connection"]?.lowercased() != "close"
-            do {
-                try await withTimeLimit(connection) {
-                    try await Self.send(answer.data(keepsOpen: keepsOpen), on: connection)
-                }
-            } catch { return }
-            if !keepsOpen { return }
+            let data = answer.data(keepsOpen: isOpen)
+            do { try await withTimeLimit(socket) { try await socket.send(data) } } catch { return }
         }
     }
 
-    /// Cancelling the connection makes every wait on it fail at once.
+    /// Ending the socket makes every wait on it fail at once.
     private func withTimeLimit<Value: Sendable>(
-        _ connection: NWConnection, _ work: () async throws -> Value
+        _ socket: Socket, _ work: () async throws -> Value
     ) async throws -> Value {
         let limit = Task { [limits] in
             try await Task.sleep(for: limits.time)
-            connection.cancel()
+            socket.end()
         }
         defer { limit.cancel() }
         return try await work()
     }
 
     /// Nil if the sender is done.
-    private static func nextRequest(from connection: NWConnection) async throws -> HTTPRequest? {
+    private static func nextRequest(from socket: Socket) async throws -> HTTPRequest? {
         var reader = HTTPReader()
-        while true {
-            let part: Data? = try await withCheckedThrowingContinuation { continuation in
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { data, _, isOver, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else if let data, !data.isEmpty {
-                        continuation.resume(returning: data)
-                    } else {
-                        continuation.resume(returning: isOver ? nil : Data())
-                    }
-                }
-            }
-            guard let part else { return nil }
+        while let part = try await socket.receive() {
             if let request = try reader.add(part) { return request }
+        }
+        return nil
+    }
+}
+
+/// A TCP socket that never blocks a thread. It closes when nobody uses it any more.
+private final class Socket: Sendable {
+    let number: Int32
+
+    private init(taking number: Int32) {
+        self.number = number
+        _ = fcntl(number, F_SETFL, O_NONBLOCK)
+        // Programs that Thumbdesk starts must not keep it open.
+        _ = fcntl(number, F_SETFD, FD_CLOEXEC)
+        set(SOL_SOCKET, SO_NOSIGPIPE)
+    }
+
+    convenience init(listeningOn address: String, port: UInt16) throws {
+        var place = sockaddr_in()
+        place.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        place.sin_family = sa_family_t(AF_INET)
+        place.sin_port = port.bigEndian
+        guard inet_pton(AF_INET, address, &place.sin_addr) == 1 else { throw POSIXError(.EINVAL) }
+        let number = socket(AF_INET, SOCK_STREAM, 0)
+        guard number >= 0 else { throw Self.problem() }
+        self.init(taking: number)
+        // Without this, the port is blocked for a while after a restart. It still cannot be shared.
+        set(SOL_SOCKET, SO_REUSEADDR)
+        let isBound = withUnsafePointer(to: &place) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(number, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+        guard isBound, listen(number, 128) == 0 else { throw Self.problem() }
+    }
+
+    deinit { close(number) }
+
+    /// Nil if nobody is waiting.
+    func accept() throws -> (Socket, sender: String)? {
+        while true {
+            var place = sockaddr_in()
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let new = withUnsafeMutablePointer(to: &place) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.accept(number, $0, &length) }
+            }
+            if new >= 0 {
+                let socket = Socket(taking: new)
+                socket.set(IPPROTO_TCP, TCP_NODELAY)
+                let ip = withUnsafeBytes(of: place.sin_addr) { $0.map(String.init).joined(separator: ".") }
+                return (socket, ip)
+            }
+            switch errno {
+            case EAGAIN: return nil
+            case EINTR, ECONNABORTED: continue
+            default: throw Self.problem()
+            }
         }
     }
 
-    private static func send(_ data: Data, on connection: NWConnection) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(
-                content: data,
-                completion: .contentProcessed { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                })
+    /// Nil at the end.
+    func receive() async throws -> Data? {
+        while true {
+            var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+            let count = recv(number, &buffer, buffer.count, 0)
+            if count > 0 { return Data(buffer[..<count]) }
+            if count == 0 { return nil }
+            if errno == EAGAIN {
+                await wait(DispatchSource.makeReadSource(fileDescriptor: number))
+            } else if errno != EINTR {
+                throw Self.problem()
+            }
         }
     }
+
+    func send(_ data: Data) async throws {
+        var left = data
+        while !left.isEmpty {
+            let count = left.withUnsafeBytes { Darwin.send(number, $0.baseAddress, $0.count, 0) }
+            if count >= 0 {
+                left = left.dropFirst(count)
+            } else if errno == EAGAIN {
+                await wait(DispatchSource.makeWriteSource(fileDescriptor: number))
+            } else if errno != EINTR {
+                throw Self.problem()
+            }
+        }
+    }
+
+    /// Wakes everyone who waits here. The number stays taken until the last user is gone, so it can
+    /// never mean another connection by then.
+    func end() { shutdown(number, SHUT_RDWR) }
+
+    private func wait(_ source: any DispatchSourceProtocol) async {
+        await withCheckedContinuation { continuation in
+            source.setEventHandler { source.cancel() }
+            source.setCancelHandler { continuation.resume() }
+            source.activate()
+        }
+    }
+
+    private func set(_ level: Int32, _ option: Int32) {
+        var on: Int32 = 1
+        setsockopt(number, level, option, &on, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    private static func problem() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 }

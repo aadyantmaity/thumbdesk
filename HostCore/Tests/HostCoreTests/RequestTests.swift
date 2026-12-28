@@ -128,25 +128,25 @@ struct RequestTests {
         let page = try WebPage(directory: webDirectory)
         let make = { RequestHandler(page: page, host: $0, limit: FailureLimit(), api: api) }
         let first = WebServer(preferredPort: 48_765, makeHandler: make)
-        await first.listen(on: ["127.0.0.1"])
+        first.listen(on: ["127.0.0.1"])
         let port = try #require(first.port)
         // The port is taken on this address, so another one is used.
         let second = WebServer(preferredPort: port, makeHandler: make)
-        await second.listen(on: ["127.0.0.1"])
+        second.listen(on: ["127.0.0.1"])
         #expect(second.port != port)
 
         let url = URL(string: "http://127.0.0.1:\(port)/")!
         let (_, response) = try await URLSession.shared.data(from: url)
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
-        await first.listen(on: [])
+        first.listen(on: [])
         #expect(first.addresses.isEmpty)
         await #expect(throws: (any Error).self) {
             try await URLSession(configuration: .ephemeral).data(from: url)
         }
-        await first.listen(on: ["127.0.0.1", "203.0.113.7"])
+        first.listen(on: ["127.0.0.1", "203.0.113.7"])
         #expect(first.port == port && first.addresses == ["127.0.0.1"])
-        await first.stop()
-        await second.stop()
+        first.stop()
+        second.stop()
     }
 
     @Test func onlyPrivateAddressesAreUsed() {
