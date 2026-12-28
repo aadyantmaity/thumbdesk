@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ask } from "../js/api.js";
-import { canRetry, codeFromHash, deviceName, messageFor, pair, savedKey } from "../js/pairing.js";
+import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "../js/pairing.js";
 import { requestAnswer, waitForGathering } from "../js/rtc.js";
 
-const code = "abcdefghijklmnopqrst_-";
 const key = "k".repeat(43);
 
-test("the code is read only from a complete link", () => {
-  assert.equal(codeFromHash(`#c=${code}`), code);
-  for (const hash of ["", "#", "#c=", "#c=short", `#c=${code}x`, `#k=${code}`]) {
-    assert.equal(codeFromHash(hash), null);
-  }
+test("four typed digits are a code", () => {
+  assert.equal(codeFromTyping("0429"), "0429");
+  for (const text of ["", "042", "04291", "abcd"]) assert.equal(codeFromTyping(text), null);
+  assert.ok(needsCode("no-key") && needsCode("wrong-code") && !needsCode("too-many") && !needsCode("unreachable"));
 });
 
 test("only problems that can pass offer another try", () => {
-  for (const reason of ["wrong-key", "wrong-code", "no-key", "denied", "expired", "too-many"]) {
+  for (const reason of ["wrong-key", "wrong-code", "no-key", "too-many", "foreign"]) {
     assert.equal(canRetry(reason), false);
   }
   assert.equal(canRetry("unreachable"), true);
@@ -53,35 +51,12 @@ test("errors carry the Mac's reason, or say it is unreachable", async () => {
   await assert.rejects(ask("/x", {}, async () => { throw new TypeError("offline"); }), { code: "unreachable" });
 });
 
-function mac(...decisions) {
+test("the code is exchanged for a key", async () => {
   const calls = [];
-  const asker = async (path, body) => {
-    calls.push([path, body]);
-    if (path === "/api/pair") return { ticket: "t", number: "0042" };
-    const next = decisions.shift();
-    if (next instanceof Error) throw next;
-    return next;
-  };
-  return { asker, calls };
-}
-const problem = (reason) => Object.assign(new Error(reason), { code: reason });
-
-test("pairing shows the number, waits, and returns the key", async () => {
-  const { asker, calls } = mac({ state: "waiting" }, problem("unreachable"), { state: "allowed", key });
-  const numbers = [];
-  assert.equal(await pair(code, "iPhone", { asker, wait: 1, onNumber: (n) => numbers.push(n) }), key);
-  assert.deepEqual(numbers, ["0042"]);
-  assert.deepEqual(calls[0], ["/api/pair", { code, name: "iPhone" }]);
-  assert.deepEqual(calls.at(-1), ["/api/decision", { ticket: "t" }]);
-});
-
-test("pairing ends when denied, too late or cancelled", async () => {
-  const options = { wait: 1, onNumber() {} };
-  await assert.rejects(pair(code, "x", { ...options, ...mac({ state: "denied" }) }), { code: "denied" });
-  await assert.rejects(pair(code, "x", { ...options, ...mac(problem("wrong-code")) }), { code: "expired" });
-  await assert.rejects(pair(code, "x", { ...options, ...mac({ state: "waiting" }), signal: AbortSignal.abort() }), {
-    code: "cancelled",
-  });
+  const asker = async (...call) => (calls.push(call), { key });
+  assert.equal(await pair("0429", "iPhone", asker), key);
+  assert.deepEqual(calls, [["/api/pair", { code: "0429", name: "iPhone" }]]);
+  await assert.rejects(pair("0429", "iPhone", async () => ({})), { code: "failed" });
 });
 
 test("the page works when Safari refuses storage", () => {

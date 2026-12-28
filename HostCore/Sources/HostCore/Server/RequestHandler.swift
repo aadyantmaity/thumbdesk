@@ -20,13 +20,8 @@ enum RequestError: String, Error {
 
 /// What a phone can ask for over the web server. Everything else goes over the connection itself.
 struct PhoneAPI: Sendable {
-    struct Ticket: Encodable { var ticket, number: String }
-    struct Decision: Encodable { var state: String; var key: String? }
-
-    /// Sends the code from the QR code.
-    var pair: @Sendable (_ code: String, _ name: String) async throws -> Ticket
-    /// Asks whether someone at the Mac allowed it.
-    var decision: @Sendable (_ ticket: String) async throws -> Decision
+    /// Takes the code from the Mac's screen and returns a key for this phone.
+    var pair: @Sendable (_ code: String, _ name: String) async throws -> String
     /// Takes an approved phone's offer and returns the Mac's answer.
     var offer: @Sendable (_ key: String, _ sdp: String) async throws -> String
 }
@@ -43,7 +38,6 @@ struct RequestHandler: HTTPHandler {
     var api: PhoneAPI
 
     private struct Pair: Decodable { var code, name: String }
-    private struct Ask: Decodable { var ticket: String }
     private struct Offer: Decodable { var key, sdp: String }
 
     func handleRequest(_ request: HTTPRequest) async -> HTTPResponse {
@@ -73,10 +67,7 @@ struct RequestHandler: HTTPHandler {
             switch request.path {
             case "/api/pair":
                 let pair: Pair = try read(body)
-                result = try await api.pair(pair.code, pair.name)
-            case "/api/decision":
-                let ask: Ask = try read(body)
-                result = try await api.decision(ask.ticket)
+                result = ["key": try await api.pair(pair.code, pair.name)]
             case "/api/offer":
                 let offer: Offer = try read(body)
                 // Compared line by line, because Swift counts "\r\n" as one character.

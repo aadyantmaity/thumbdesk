@@ -13,9 +13,8 @@ private let goodKey = "good"
 private let api = PhoneAPI(
     pair: { code, _ in
         guard code == goodKey else { throw RequestError.wrongCode }
-        return PhoneAPI.Ticket(ticket: "t", number: "0042")
+        return "key"
     },
-    decision: { _ in PhoneAPI.Decision(state: "waiting") },
     offer: { key, _ in
         guard key == goodKey else { throw RequestError.wrongKey }
         return "answer"
@@ -63,7 +62,7 @@ struct RequestTests {
             ["Content-Type": "text/plain"], ["Content-Type": nil],
         ]
         for headers in wrong {
-            for path in ["/api/pair", "/api/decision", "/api/offer"] {
+            for path in ["/api/pair", "/api/offer"] {
                 #expect(try await send(.POST, path, body: offer(), headers: headers).statusCode == .forbidden)
             }
         }

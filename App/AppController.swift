@@ -30,7 +30,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             hasOfferedControl = true
             showControlWindow()
         }
-        host.onRequest = { [weak self] in self?.bringToFront(self?.connectWindow) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -51,7 +51,7 @@ struct PhoneStore: Sendable {
     }
 }
 
-/// The phones that may connect without a new QR code.
+/// The phones that may connect without a new code.
 @MainActor
 @Observable
 public final class PhoneList {

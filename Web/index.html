@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Thumbdesk</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Thumbdesk">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <link rel="stylesheet" href="/css/main.css">
     <script type="module" src="/js/main.js"></script>
   </head>
@@ -89,7 +92,7 @@
     </div>
     <div id="notice" role="status">
       <p id="message">Connecting to your Mac…</p>
-      <p id="number" hidden></p>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="Code" aria-label="4-digit code" hidden>
       <button id="action" type="button" hidden>Try Again</button>
     </div>
     <noscript>Turn on JavaScript in Safari’s settings to use Thumbdesk.</noscript>

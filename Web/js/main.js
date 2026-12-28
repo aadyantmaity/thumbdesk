@@ -1,4 +1,4 @@
-import { canRetry, codeFromHash, deviceName, messageFor, pair, savedKey } from "./pairing.js";
+import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
 import { Apps } from "./apps.js";
 import { Keyboard } from "./keyboard.js";
@@ -12,7 +12,6 @@ import { setLowBuffer, SpeedTest } from "./speedtest.js";
 const video = document.querySelector("#screen");
 const notice = document.querySelector("#notice");
 const message = document.querySelector("#message");
-const number = document.querySelector("#number");
 const action = document.querySelector("#action");
 const stage = document.querySelector("#stage");
 const hint = document.querySelector("#hint");
@@ -103,9 +102,6 @@ zoomOut.onclick = () => {
 let connection;
 let test;
 let key = savedKey.read();
-/** The one-time code from the link, until it is used. */
-let code;
-let pairing;
 
 let hintTimer;
 function showHint(text) {
@@ -129,10 +125,18 @@ for (const button of modeButtons) {
 }
 setMode(savedMode());
 
-function show(text, { button, onPress, digits } = {}) {
+const entry = document.querySelector("#code");
+entry.addEventListener("input", () => {
+  const typed = codeFromTyping(entry.value);
+  if (!typed) return;
+  entry.blur();
+  approve(typed);
+});
+
+function show(text, { button, onPress, asksCode = false } = {}) {
+  entry.hidden = !asksCode;
+  entry.value = "";
   message.textContent = text;
-  number.textContent = digits ?? "";
-  number.hidden = !digits;
   action.hidden = !button;
   action.textContent = button ?? "";
   action.onclick = onPress ?? null;
@@ -146,12 +150,14 @@ function fail(reason) {
   stopTyping();
   panel.use(null);
   if (reason === "wrong-key") {
-    // The Mac removed this phone. A code scanned just now can approve it again.
+    // The Mac removed this phone.
     key = null;
     savedKey.remove();
-    if (code) return start();
   }
-  show(messageFor(reason), canRetry(reason) ? { button: "Try Again", onPress: start } : {});
+  show(messageFor(reason), {
+    ...(canRetry(reason) && { button: "Try Again", onPress: start }),
+    asksCode: needsCode(reason),
+  });
 }
 
 function stopTyping() {
@@ -161,37 +167,23 @@ function stopTyping() {
   typeButton.hidden = true;
 }
 
-/** Takes the code out of the address, so it is not kept in the history or shared by accident. */
-function takeCode() {
-  code = codeFromHash(location.hash) ?? code;
-  if (location.hash) history.replaceState(null, "", location.pathname);
-}
-
-async function approve() {
-  pairing = new AbortController();
-  const { signal } = pairing;
-  const used = code;
-  code = null;
+async function approve(code) {
   show("Connecting to your Mac…");
   try {
-    key = await pair(used, deviceName(navigator), {
-      signal,
-      onNumber: (digits) => show("If your Mac shows this number too, click Allow on your Mac.", { digits }),
-    });
+    key = await pair(code, deviceName(navigator));
     savedKey.write(key);
     start();
   } catch (error) {
-    if (!signal.aborted) fail(error.code ?? "failed");
+    fail(error.code ?? "failed");
   }
 }
 
 function start() {
-  pairing?.abort();
   connection?.close();
   mouse.reset();
   stopTyping();
   screen.restart();
-  if (!key) return code ? approve() : fail("no-key");
+  if (!key) return fail("no-key");
   show("Connecting to your Mac…");
   connection = connect({
     key,
@@ -220,22 +212,13 @@ function start() {
 
 video.addEventListener("playing", () => {
   notice.hidden = true;
-  // The key still works, so the code is not needed.
-  code = null;
   panel.use({ pc: connection.pc, test });
   typeButton.hidden = false;
   screen.refresh();
 });
-// A newly scanned code can open in a tab that is already on this page.
 followKeyboard(document.documentElement);
-addEventListener("hashchange", () => {
-  if (!location.hash) return;
-  takeCode();
-  start();
-});
 // Leaving Safari in the middle of a drag must not leave the button down.
 document.addEventListener("visibilitychange", () => document.hidden && endGesture());
 addEventListener("pagehide", () => connection?.close());
 addEventListener("pageshow", (event) => event.persisted && start());
-takeCode();
 start();

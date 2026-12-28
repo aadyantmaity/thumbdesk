@@ -107,15 +107,7 @@ body {
   text-align: center;
 }
 
-#number {
-  margin: 0;
-  font-size: 56px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
-}
-
-#number[hidden],
+#code[hidden],
 #notice[hidden],
 #action[hidden] {
   display: none;
@@ -492,4 +484,19 @@ body {
   min-height: 44px;
   font-size: 15px;
   line-height: 44px;
+}
+
+#code {
+  box-sizing: border-box;
+  width: 6em;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #2c2c2e;
+  color: #fff;
+  font: inherit;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }

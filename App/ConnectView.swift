@@ -1,37 +1,25 @@
 import AppKit
-import CoreImage.CIFilterBuiltins
 import HostCore
 import SwiftUI
 
-/// Approves an iPhone: shows the QR code, then asks whether to allow the phone that scanned it.
+/// Shows the address and the 4-digit code that let a new iPhone in.
 struct ConnectView: View {
     let host: PhoneHost
 
     var body: some View {
         VStack(spacing: 14) {
-            switch host.pairing.stage {
-            case .asking(let request): question(request)
-            case .allowed(let request):
-                Text("\(request.phoneName) is allowed").font(.headline)
-                Text("It connects in a moment.")
-            case .showing, .closed:
-                if host.isPhoneConnected {
-                    Text("iPhone connected").font(.headline)
-                    Text("Your screen is showing on the iPhone.")
-                    Button("Disconnect iPhone") { host.disconnect() }
-                } else if host.state == .failed {
-                    Text("Thumbdesk could not start sharing").font(.headline)
-                    Text("Quit Thumbdesk and open it again.")
-                } else if !host.isReachable {
-                    Text("Connect to your home Wi-Fi").font(.headline)
-                    Text("Your Mac needs to be on the same private network as your iPhone.")
-                } else if let link = host.link, let code = Self.code(for: link) {
-                    invitation(link, code)
-                } else {
-                    Text("Approve an iPhone").font(.headline)
-                    Text("Phones you already allowed can connect without a code.")
-                    Button("Show QR Code") { host.startPairing() }
-                }
+            if host.isPhoneConnected {
+                Text("iPhone connected").font(.headline)
+                Text("Your screen is showing on the iPhone.")
+                Button("Disconnect iPhone") { host.disconnect() }
+            } else if host.state == .failed {
+                Text("Thumbdesk could not start sharing").font(.headline)
+                Text("Quit Thumbdesk and open it again.")
+            } else if let address = host.address {
+                stage(address)
+            } else {
+                Text("Connect to your home Wi-Fi").font(.headline)
+                Text("Your Mac needs to be on the same private network as your iPhone.")
             }
         }
         .multilineTextAlignment(.center)
@@ -40,43 +28,37 @@ struct ConnectView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private func question(_ request: PairingDesk.Request) -> some View {
-        Text("Allow “\(request.phoneName)” to see this Mac?").font(.headline)
-        Text(request.number)
-            .font(.system(size: 44, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .accessibilityLabel("Number \(request.number.map(String.init).joined(separator: " "))")
-        Text("Click Allow only if your iPhone shows the same number. It can then connect again without a code, until you remove it in Settings.")
-        // No default button, so pressing Return by accident allows nothing.
-        HStack {
-            Button("Deny") { host.pairing.deny(request) }.keyboardShortcut(.cancelAction)
-            Button("Allow") { host.pairing.allow(request) }
+    @ViewBuilder private func stage(_ address: String) -> some View {
+        switch host.pairing.stage {
+        case .showing(let code, _): invitation(address, code)
+        case .added(let name):
+            Text("\(name) was added").font(.headline)
+            Text("It connects in a moment.")
+        case .blocked:
+            Text("Too many wrong codes").font(.headline)
+            Text("If that was not you, someone else on this Wi-Fi may be trying to connect.")
+            Button("Show New Code") { host.startPairing() }
+        case .closed:
+            Text("Add an iPhone").font(.headline)
+            Text("iPhones you already added connect without a code.")
+            Button("Show Code") { host.startPairing() }
         }
     }
 
-    @ViewBuilder private func invitation(_ link: URL, _ code: NSImage) -> some View {
-        Text("Scan with your iPhone’s camera").font(.headline)
-        Image(nsImage: code)
-            .interpolation(.none)
-            .resizable()
-            .frame(width: 220, height: 220)
-            .padding(12)
-            .background(.white)
-            .accessibilityLabel("QR code for connecting your iPhone")
-        Text("The code works once and changes after 5 minutes. Use the same Wi-Fi on both, and only Wi-Fi you trust.")
-            .foregroundStyle(.secondary)
-        Button("Copy Link") {
+    @ViewBuilder private func invitation(_ address: String, _ code: String) -> some View {
+        Text("Open this address in Safari on your iPhone").font(.headline)
+        Text(verbatim: address).font(.title3).textSelection(.enabled)
+        Button("Copy Address") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(link.absoluteString, forType: .string)
+            NSPasteboard.general.setString(address, forType: .string)
         }
-    }
-
-    private static func code(for link: URL) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(link.absoluteString.utf8)
-        guard let output = filter.outputImage,
-            let image = CIContext().createCGImage(output, from: output.extent)
-        else { return nil }
-        return NSImage(cgImage: image, size: output.extent.size)
+        Text("Then enter this code").font(.headline).padding(.top, 8)
+        Text(code)
+            .font(.system(size: 52, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .kerning(6)
+            .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+        Text("Anyone who enters this code can see and control your Mac. It works once and changes after 5 minutes. Use only Wi-Fi you trust.")
+            .foregroundStyle(.secondary)
     }
 }

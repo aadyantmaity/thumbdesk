@@ -1,12 +1,11 @@
 import { ask, ConnectionError } from "./api.js";
 
 const KEY_NAME = "thumbdesk.key";
-const ASK_EVERY = 1000;
 
-/** Reads the one-time code after `#` in the link, which is never sent when the page loads. */
-export function codeFromHash(hash) {
-  const code = new URLSearchParams(hash.replace(/^#/, "")).get("c") ?? "";
-  return /^[A-Za-z0-9_-]{22}$/.test(code) ? code : null;
+/** The four digits somebody typed, or null while they are not complete. */
+export function codeFromTyping(text) {
+  const digits = text.replace(/\D/g, "");
+  return digits.length === 4 ? digits : null;
 }
 
 /** This phone's key. Safari can refuse storage, and then the phone needs a new code next time. */
@@ -43,44 +42,19 @@ export function deviceName({ userAgent, maxTouchPoints }) {
   return "Browser";
 }
 
-/**
- * Sends the code, shows the number with `onNumber`, and waits for someone to click Allow.
- * Returns this phone's key. Stops with the code "cancelled" when `signal` is aborted.
- */
-export async function pair(code, name, { onNumber, signal, asker = ask, wait = ASK_EVERY }) {
-  const check = () => {
-    if (signal?.aborted) throw new ConnectionError("cancelled");
-  };
-  const { ticket, number } = await asker("/api/pair", { code, name });
-  check();
-  onNumber(number);
-  let failures = 0;
-  for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, wait));
-    check();
-    let decision;
-    try {
-      decision = await asker("/api/decision", { ticket });
-      failures = 0;
-    } catch (error) {
-      // One lost request must not end the wait.
-      if (error.code === "unreachable" && ++failures < 5) continue;
-      throw new ConnectionError(error.code === "wrong-code" ? "expired" : error.code);
-    }
-    check();
-    if (decision.state === "allowed" && decision.key) return decision.key;
-    if (decision.state === "denied") throw new ConnectionError("denied");
-  }
+/** Sends the code and returns a key for this phone. */
+export async function pair(code, name, asker = ask) {
+  const { key } = await asker("/api/pair", { code, name });
+  if (typeof key !== "string") throw new ConnectionError("failed");
+  return key;
 }
 
 const messages = {
-  "no-key": "In Thumbdesk on your Mac, choose Connect iPhone. Then scan the QR code with your iPhone’s camera.",
-  "wrong-key": "Your Mac does not allow this phone any more. In Thumbdesk on your Mac, choose Connect iPhone and scan the QR code.",
-  "wrong-code": "This QR code was already used or is too old. Scan the one Thumbdesk shows now on your Mac.",
-  expired: "Nobody clicked Allow in time. Scan the new QR code on your Mac.",
-  denied: "Your Mac did not allow this phone.",
-  "too-many": "Too many wrong tries. Wait 5 minutes, then scan a new QR code.",
-  foreign: "This page was opened with the wrong address. Scan the QR code in Thumbdesk on your Mac.",
+  "no-key": "In Thumbdesk on your Mac, choose Connect iPhone. Then enter the code it shows.",
+  "wrong-key": "Your Mac does not know this phone any more. In Thumbdesk on your Mac, choose Connect iPhone and enter the code.",
+  "wrong-code": "That code is wrong or too old. Enter the one Thumbdesk shows now on your Mac.",
+  "too-many": "Too many wrong tries. Wait 5 minutes, then show a new code on your Mac and reload this page.",
+  foreign: "This page was opened with the wrong address. Open the one Thumbdesk shows on your Mac.",
   permission: "Thumbdesk needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
   unreachable:
     "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi.",
@@ -91,7 +65,12 @@ export function messageFor(code) {
   return messages[code] ?? "Your Mac could not start the picture. Try again.";
 }
 
-/** Trying again cannot help when a new code or a decision at the Mac is needed. */
+/** When the phone needs a new code, which can be typed on the page. */
+export function needsCode(code) {
+  return ["no-key", "wrong-key", "wrong-code"].includes(code);
+}
+
+/** Trying again cannot help when a new code is needed. */
 export function canRetry(code) {
-  return !["no-key", "wrong-key", "wrong-code", "expired", "denied", "too-many", "foreign"].includes(code);
+  return !needsCode(code) && !["too-many", "foreign"].includes(code);
 }

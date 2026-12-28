@@ -20,22 +20,18 @@ public final class PhoneHost {
 
     public private(set) var state: State = .off
     public private(set) var isPhoneConnected = false
-    /// What the QR code holds. The code comes after `#`, which browsers never send to a server.
-    public var link: URL? {
-        guard case .showing(let code, _) = pairing.stage, let port, let address else { return nil }
-        return URL(string: "http://\(address):\(port)/#c=\(code)")
+    /// What to open on the phone. Nil without a private network, for example without Wi-Fi.
+    public var address: String? {
+        guard let port, let ip else { return nil }
+        return "http://\(ip):\(port)"
     }
 
-    /// False if there is no private network, for example without Wi-Fi.
-    public var isReachable: Bool { address != nil }
     public let pairing = PairingDesk()
     public let phones: PhoneList
-    /// Called when a phone sent the right code and someone has to decide.
-    @ObservationIgnored public var onRequest: (() -> Void)?
     @ObservationIgnored public weak var testScreen: (any SpeedTestScreen)?
 
     private var port: UInt16?
-    private var address: String?
+    private var ip: String?
     @ObservationIgnored private let capturer: ScreenCapturer
     public let controlPermission: ControlPermission
     /// Called when a phone connects but can not use the mouse yet.
@@ -90,7 +86,6 @@ public final class PhoneHost {
             let limit = FailureLimit()
             let api = PhoneAPI(
                 pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
-                decision: { [weak self] in try await self.orFail().decision(ticket: $0) },
                 offer: { [weak self] in try await self.orFail().accept(key: $0, offer: $1) })
             server = WebServer { RequestHandler(page: page, host: $0, limit: limit, api: api) }
             await updateAddresses()
@@ -115,7 +110,7 @@ public final class PhoneHost {
 
     /// Shows a new code, and replaces it when it expires, until `stopPairing()`.
     public func startPairing() {
-        if pairing.stage == .closed { pairing.showCode() }
+        pairing.open()
         codeTimer?.cancel()
         codeTimer = Task { [weak self] in
             while !Task.isCancelled {
@@ -138,19 +133,9 @@ public final class PhoneHost {
         if phoneID == phone.id { disconnect() }
     }
 
-    private func pair(code: String, name: String) throws -> PhoneAPI.Ticket {
-        let request = try pairing.submit(code: code, name: name)
-        onRequest?()
-        return PhoneAPI.Ticket(ticket: request.ticket, number: request.number)
-    }
-
-    private func decision(ticket: String) throws -> PhoneAPI.Decision {
-        switch try pairing.collect(ticket: ticket) {
-        case .waiting: return PhoneAPI.Decision(state: "waiting")
-        case .denied: return PhoneAPI.Decision(state: "denied")
-        case .allowed(let name):
-            return PhoneAPI.Decision(state: "allowed", key: try phones.add(name: name))
-        }
+    /// Returns the new phone's key.
+    private func pair(code: String, name: String) throws -> String {
+        try phones.add(name: try pairing.submit(code: code, name: name))
     }
 
     /// A new phone replaces the old one only if it can be answered.
@@ -186,8 +171,8 @@ public final class PhoneHost {
         switch event {
         case .connected:
             isPhoneConnected = true
-            // Nobody is about to scan the code any more.
-            if case .showing = pairing.stage { pairing.close() }
+            // Nobody is about to enter the code any more.
+            pairing.close()
             updateControl(of: session)
             if !controlPermission.isAllowed { onMissingControl?() }
             Task { await logEncoder(of: session) }
@@ -338,7 +323,7 @@ public final class PhoneHost {
             needsAddressUpdate = false
             let wanted = LocalAddress.current()
             await server.listen(on: wanted)
-            address = wanted.first { server.addresses.contains($0) }
+            ip = wanted.first { server.addresses.contains($0) }
             port = server.port
         }
         isUpdatingAddresses = false

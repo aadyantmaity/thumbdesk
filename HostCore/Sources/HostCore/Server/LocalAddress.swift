@@ -9,7 +9,7 @@ enum LocalAddress {
 
     static func current() -> [String] { usable(interfaces()) }
 
-    /// Home addresses first, then Tailscale. The first is the one for the QR code.
+    /// Home addresses first, then Tailscale. The first is the one to open on the phone.
     static func usable(_ interfaces: [Interface]) -> [String] {
         // Built-in and plugged-in networks are named `en`. VPNs and virtual networks have other names.
         let home =

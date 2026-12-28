@@ -14,75 +14,62 @@ struct PairingTests {
         return code
     }
 
-    @Test func aPhoneIsApprovedOnce() throws {
-        desk.showCode(now: start)
-        #expect(try code().count == 22)
-        let request = try desk.submit(code: code(), name: "iPhone", now: start + 10)
-        #expect(request.number.count == 4 && Int(request.number) != nil)
-        #expect(try desk.collect(ticket: request.ticket, now: start + 11) == .waiting)
-        desk.allow(request, now: start + 12)
-        #expect(try desk.collect(ticket: request.ticket, now: start + 13) == .allowed(name: "iPhone"))
-        #expect(throws: RequestError.wrongCode) { try desk.collect(ticket: request.ticket, now: start + 14) }
-        #expect(desk.stage == .closed)
+    private func expectRefused(_ code: String, as error: RequestError = .wrongCode, at now: Date? = nil) {
+        #expect(throws: error) { try desk.submit(code: code, name: "a", now: now ?? start) }
     }
 
-    @Test func aCodeWorksOnlyOnce() throws {
-        desk.showCode(now: start)
-        let used = try code()
-        let request = try desk.submit(code: used, name: "a", now: start)
-        #expect(throws: RequestError.wrongCode) { try desk.submit(code: used, name: "b", now: start) }
-        desk.deny(request, now: start)
-        #expect(try code() != used)
-        #expect(throws: RequestError.wrongCode) { try desk.submit(code: used, name: "b", now: start) }
+    /// A code that is certainly wrong.
+    private func wrong() throws -> String { try code() == "0000" ? "1111" : "0000" }
+
+    @Test func theCodeAddsOnePhone() throws {
+        desk.open(now: start)
+        let right = try code()
+        #expect(right.count == 4 && Int(right) != nil)
+        #expect(try desk.submit(code: right, name: "iPad\n", now: start + 299) == "iPad")
+        #expect(desk.stage == .added(name: "iPad"))
+        expectRefused(right, at: start + 299)
     }
 
-    @Test func aCodeExpiresAfterFiveMinutes() throws {
-        desk.showCode(now: start)
+    @Test func aCodeEndsAfterFiveMinutes() throws {
+        desk.open(now: start)
         let old = try code()
-        #expect(throws: RequestError.wrongCode) { try desk.submit(code: old, name: "a", now: start + 300) }
         desk.tick(now: start + 299)
         #expect(try code() == old)
+        expectRefused(old, at: start + 300)
         desk.tick(now: start + 300)
-        #expect(try code() != old)
+        guard case .showing(_, let expires) = desk.stage else { return #expect(Bool(false)) }
+        #expect(expires == start + 600)
     }
 
-    @Test func wrongCodesAndTicketsAreRefused() throws {
-        #expect(throws: RequestError.wrongCode) { try desk.submit(code: "", name: "a", now: start) }
-        desk.showCode(now: start)
-        for wrong in ["", "x", try code() + "x", String(try code().dropLast())] {
-            #expect(throws: RequestError.wrongCode) { try desk.submit(code: wrong, name: "a", now: start) }
+    @Test func onlyTheWholeCodeIsRight() throws {
+        expectRefused("")
+        desk.open(now: start)
+        for almost in ["", try code() + "0", String(try code().dropLast()), " " + (try code())] {
+            expectRefused(almost)
         }
-        let request = try desk.submit(code: code(), name: "a", now: start)
-        desk.allow(request, now: start)
-        #expect(throws: RequestError.wrongCode) { try desk.collect(ticket: "x", now: start) }
-        #expect(try desk.collect(ticket: request.ticket, now: start) == .allowed(name: "a"))
+        _ = try desk.submit(code: code(), name: "a", now: start)
     }
 
-    @Test func nothingIsAllowedWithoutAClickInTime() throws {
-        desk.showCode(now: start)
-        let late = try desk.submit(code: code(), name: "a", now: start)
-        desk.allow(late, now: start + 120)
-        #expect(throws: RequestError.wrongCode) { try desk.collect(ticket: late.ticket, now: start + 120) }
-        desk.tick(now: start + 120)
-
-        let denied = try desk.submit(code: code(), name: "a", now: start + 121)
-        // A click meant for the earlier question changes nothing.
-        desk.allow(late, now: start + 122)
-        #expect(try desk.collect(ticket: denied.ticket, now: start + 122) == .waiting)
-        desk.deny(denied, now: start + 123)
-        desk.allow(denied, now: start + 124)
-        #expect(try desk.collect(ticket: denied.ticket, now: start + 124) == .denied)
+    @Test func guessingIsStoppedForEveryone() throws {
+        desk.open(now: start)
+        for _ in 1..<PairingDesk.maxWrongTries { expectRefused(try wrong()) }
+        // A new code after 5 minutes gives no new tries.
+        desk.tick(now: start + 300)
+        let right = try code()
+        expectRefused(try wrong(), at: start + 301)
+        #expect(desk.stage == .blocked)
+        expectRefused(right, as: .tooMany, at: start + 301)
+        desk.tick(now: start + 9999)
+        #expect(desk.stage == .blocked, "only someone at the Mac can go on")
+        desk.open(now: start + 9999)
+        _ = try desk.submit(code: code(), name: "a", now: start + 9999)
     }
 
-    @Test func closingTheWindowEndsEverything() throws {
-        desk.showCode(now: start)
+    @Test func nothingWorksWhileTheWindowIsClosed() throws {
+        desk.open(now: start)
         let unused = try code()
         desk.close()
-        #expect(throws: RequestError.wrongCode) { try desk.submit(code: unused, name: "a", now: start) }
-        desk.showCode(now: start)
-        let request = try desk.submit(code: code(), name: "a", now: start)
-        desk.close()
-        #expect(try desk.collect(ticket: request.ticket, now: start) == .denied)
+        expectRefused(unused)
     }
 
     @Test func namesFromThePhoneArePlainAndShort() {
