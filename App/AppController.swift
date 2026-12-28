@@ -19,9 +19,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         capturer.refreshPermission()
-        if previewWindow != nil, capturer.state == .stopped {
-            capturer.start()
-        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -64,9 +61,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.preview = preview
             previewWindow = window
             preview.start()
-            capturer.start()
         }
         bringToFront(previewWindow)
+        if let previewWindow {
+            // The preview would otherwise capture itself, and the screen would never be still.
+            capturer.excludedWindowIDs = [CGWindowID(previewWindow.windowNumber)]
+        }
+        // Does nothing if capture is already running. Without permission, the capturer remembers
+        // the request. This is also how to start again after stopping from the macOS menu bar.
+        capturer.start()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -74,6 +77,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if window === previewWindow {
             preview?.stop()
             capturer.stop()
+            capturer.excludedWindowIDs = []
             // Keeps the menu's permission item if access is still missing.
             capturer.refreshPermission()
             preview = nil

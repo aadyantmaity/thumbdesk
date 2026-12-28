@@ -12,12 +12,12 @@ struct PermissionView: View {
             switch capturer.state {
             case .needsPermission: needsPermission
             case .needsRestart: needsRestart
-            case .stopped: notChecked
-            case .starting, .running, .paused, .retrying: allowed
+            // The state is refreshed when this window opens, so .stopped means access is allowed.
+            case .stopped, .starting, .running, .paused, .retrying: allowed
             }
         }
         .padding(20)
-        .frame(width: 440, alignment: .leading)
+        .frame(width: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .alert("Thumbdesk could not reopen itself", isPresented: $couldNotReopen) {
         } message: {
@@ -28,7 +28,9 @@ struct PermissionView: View {
     @ViewBuilder private var needsPermission: some View {
         Text("Allow Screen Recording").font(.headline)
         Text("Thumbdesk needs this permission to show your Mac’s screen. Turn on Thumbdesk in System Settings, under Privacy & Security.")
+        Text("If it is already turned on, quit and reopen Thumbdesk.")
         HStack {
+            Button("Quit and Reopen", action: reopen)
             Spacer()
             Button("Open System Settings", action: openSettings)
             Button("Ask for Permission") { capturer.requestPermission() }
@@ -41,20 +43,7 @@ struct PermissionView: View {
         Text("Screen Recording is turned on. It starts working after Thumbdesk quits and opens again.")
         HStack {
             Spacer()
-            Button("Quit and Reopen") {
-                do { try Relauncher.relaunch() } catch { couldNotReopen = true }
-            }
-            .keyboardShortcut(.defaultAction)
-        }
-    }
-
-    /// Capture has not run, so this does not claim that access works.
-    @ViewBuilder private var notChecked: some View {
-        Text("Check Screen Recording").font(.headline)
-        Text("Open the screen preview to check that Thumbdesk can show your Mac’s screen.")
-        HStack {
-            Spacer()
-            Button("Show Screen Preview", action: showPreview)
+            Button("Quit and Reopen", action: reopen)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -64,9 +53,14 @@ struct PermissionView: View {
         Text("Thumbdesk can now show your Mac’s screen.")
         HStack {
             Spacer()
+            Button("Show Screen Preview", action: showPreview)
             Button("Done", action: close)
                 .keyboardShortcut(.defaultAction)
         }
+    }
+
+    private func reopen() {
+        do { try Relauncher.relaunch() } catch { couldNotReopen = true }
     }
 
     private func openSettings() {

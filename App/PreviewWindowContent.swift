@@ -13,6 +13,9 @@ struct PreviewWindowContent: View {
                     .accessibilityLabel("Live picture of your screen")
                 if capturer.state.isMissingAccess {
                     missingAccess
+                } else if capturer.state == .stopped {
+                    // Covers the last picture, which would look like capture was still on.
+                    stopped
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,6 +41,15 @@ struct PreviewWindowContent: View {
                 capturer.state == .needsRestart ? "Reopen Thumbdesk…" : "Allow Screen Recording…",
                 action: showPermission
             )
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var stopped: some View {
+        VStack(spacing: 12) {
+            Text(capturer.state.summary).font(.headline)
+            Button("Start Again") { capturer.start() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))

@@ -7,6 +7,7 @@ public final class LatestFrame: Sendable {
     private struct Contents {
         var frame: CapturedFrame?
         var handler: Handler?
+        var source: Int?
     }
 
     private let contents = OSAllocatedUnfairLock(initialState: Contents())
@@ -21,12 +22,22 @@ public final class LatestFrame: Sendable {
         contents.withLock { $0.handler = handler }
     }
 
-    func publish(_ frame: CapturedFrame) {
-        let handler = contents.withLock { contents in
+    /// Accepts frames only from this stream from now on. The last picture stays. Nil accepts none.
+    func accept(source: Int?) {
+        contents.withLock { $0.source = source }
+    }
+
+    /// Returns false, and changes nothing, if the frame is a late one from an old stream.
+    @discardableResult
+    func publish(_ frame: CapturedFrame, from source: Int) -> Bool {
+        let (isCurrent, handler) = contents.withLock { contents -> (Bool, Handler?) in
+            guard contents.source == source else { return (false, nil) }
             contents.frame = frame
-            return contents.handler
+            return (true, contents.handler)
         }
+        // Outside the lock, so the handler may read `current`.
         handler?(frame)
+        return isCurrent
     }
 
     func clear() {
