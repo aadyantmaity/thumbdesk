@@ -1,0 +1,15 @@
+.DS_Store
+build/
+.build/
+.swiftpm/
+xcuserdata/
+# Generated from project.yml by XcodeGen
+*.xcodeproj/
+# Signing choices belong to each machine
+Config/Signing.local.xcconfig
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env*

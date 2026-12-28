@@ -1,0 +1,2 @@
+// Written by scripts/setup-signing.sh and not committed.
+#include? "Signing.local.xcconfig"
