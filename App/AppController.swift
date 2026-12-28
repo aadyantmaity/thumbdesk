@@ -1,0 +1,104 @@
+import AppKit
+import HostCore
+import SwiftUI
+
+/// Owns the capturer and the app's windows. Capture runs only while the preview window is open.
+@MainActor
+final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let capturer = ScreenCapturer()
+    private var permissionWindow: NSWindow?
+    private var previewWindow: NSWindow?
+    private var preview: PreviewView?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        capturer.refreshPermission()
+        if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
+            showPermissionWindow()
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        capturer.refreshPermission()
+        if previewWindow != nil, capturer.state == .stopped {
+            capturer.start()
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func showPermissionWindow() {
+        capturer.refreshPermission()
+        if permissionWindow == nil {
+            permissionWindow = makeWindow(
+                title: "Screen Recording",
+                style: [.titled, .closable],
+                content: PermissionView(
+                    capturer: capturer,
+                    showPreview: { [weak self] in
+                        self?.permissionWindow?.close()
+                        self?.showPreviewWindow()
+                    },
+                    close: { [weak self] in self?.permissionWindow?.close() }
+                )
+            )
+        }
+        bringToFront(permissionWindow)
+    }
+
+    func showPreviewWindow() {
+        if previewWindow == nil {
+            let preview = PreviewView(frames: capturer.frames)
+            let window = makeWindow(
+                title: "Screen Preview",
+                style: [.titled, .closable, .miniaturizable, .resizable],
+                content: PreviewWindowContent(
+                    capturer: capturer,
+                    preview: preview,
+                    showPermission: { [weak self] in self?.showPermissionWindow() }
+                )
+            )
+            window.setContentSize(NSSize(width: 960, height: 660))
+            window.center()
+            self.preview = preview
+            previewWindow = window
+            preview.start()
+            capturer.start()
+        }
+        bringToFront(previewWindow)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        if window === previewWindow {
+            preview?.stop()
+            capturer.stop()
+            // Keeps the menu's permission item if access is still missing.
+            capturer.refreshPermission()
+            preview = nil
+            previewWindow = nil
+        } else if window === permissionWindow {
+            permissionWindow = nil
+        }
+    }
+
+    private func makeWindow(title: String, style: NSWindow.StyleMask, content: some View) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.title = title
+        window.styleMask = style
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        window.delegate = self
+        window.center()
+        return window
+    }
+
+    /// A menu bar app is not active when its menu is used, so its windows would open behind others.
+    private func bringToFront(_ window: NSWindow?) {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
+    }
+}
