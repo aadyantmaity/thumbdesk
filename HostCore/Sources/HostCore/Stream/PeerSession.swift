@@ -138,6 +138,8 @@ final class PeerSession: NSObject {
         let source = items.first { $0.type == "media-source" }
         let remote = items.first { $0.type == "remote-inbound-rtp" }
         let route = items.first { $0.type == "candidate-pair" && number($0, "nominated") == 1 }
+        let own = items.first { $0.type == "local-candidate" && $0.id == route?.values["localCandidateId"] as? String }
+        let ip = (own?.values["address"] ?? own?.values["ip"]) as? String ?? ""
         let frames = number(video, "framesEncoded"), bytes = number(video, "bytesSent")
         let quality = number(video, "qpSum"), offered = number(source, "frames")
         defer { lastReport = (video.timestamp_us, frames, bytes, quality, offered) }
@@ -146,14 +148,16 @@ final class PeerSession: NSObject {
         let newFrames = frames - last.frames
         return String(
             format: "%.0f of %.0f fps, sent %.2f Mbps, target %.2f, available %.2f, qp %.0f, rtt %.0f ms, "
-                + "lost %.1f%%, resent %.0f, keyframes %.0f, limited by %@",
+                + "lost %.1f%%, resent %.0f, keyframes %.0f, limited by %@, route %@",
             newFrames / seconds, (offered - last.offered) / seconds, (bytes - last.bytes) * 8 / seconds / 1_000_000,
             number(video, "targetBitrate") / 1_000_000,
             number(route, "availableOutgoingBitrate") / 1_000_000,
             newFrames > 0 ? (quality - last.quality) / newFrames : 0,
             number(route, "currentRoundTripTime") * 1000, number(remote, "fractionLost") * 100,
             number(video, "retransmittedPacketsSent"), number(video, "keyFramesEncoded"),
-            video.values["qualityLimitationReason"] as? String ?? "?")
+            video.values["qualityLimitationReason"] as? String ?? "?",
+            // Only the kind. The address itself does not belong in a log.
+            ip.isEmpty ? "?" : LocalAddress.isTailscale(ip) ? "Tailscale" : "home")
     }
 
     func use(_ settings: StreamSettings) {

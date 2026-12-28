@@ -21,7 +21,11 @@ public final class PhoneHost {
     public private(set) var state: State = .off
     public private(set) var isPhoneConnected = false
     /// What to open on the phone. Nil without a private network, for example without Wi-Fi.
-    public var address: String? {
+    public var address: String? { url(ips.first { !LocalAddress.isTailscale($0) }) }
+    /// The same for anywhere, if the Mac uses Tailscale. The phone needs it too.
+    public var tailscaleAddress: String? { url(ips.first(where: LocalAddress.isTailscale)) }
+
+    private func url(_ ip: String?) -> String? {
         guard let port, let ip else { return nil }
         return "http://\(ip):\(port)"
     }
@@ -31,7 +35,8 @@ public final class PhoneHost {
     @ObservationIgnored public weak var testScreen: (any SpeedTestScreen)?
 
     private var port: UInt16?
-    private var ip: String?
+    /// The addresses in use, best first.
+    private var ips: [String] = []
     @ObservationIgnored private let capturer: ScreenCapturer
     public let controlPermission: ControlPermission
     public let keepAwake: KeepAwake
@@ -355,7 +360,7 @@ public final class PhoneHost {
             needsAddressUpdate = false
             let wanted = LocalAddress.current()
             await server.listen(on: wanted)
-            ip = wanted.first { server.addresses.contains($0) }
+            ips = wanted.filter { server.addresses.contains($0) }
             port = server.port
         }
         isUpdatingAddresses = false

@@ -20,7 +20,7 @@ scripts/test.sh
 - **A new phone needs a code.** Thumbdesk shows 4 digits on the Mac, only while you add a phone. The code works once and changes after 5 minutes. After 10 wrong tries, someone at the Mac has to show a new one.
 - **You can remove a phone** in Settings. It is cut off at once.
 - **Only private networks.** Thumbdesk listens only on home network and Tailscale addresses. It uses no company server.
-- **Known limit:** at home the page loads over plain HTTP. Someone already on the same network could tamper with it or steal the phone's key. Use Thumbdesk only on Wi-Fi you trust, and not on shared, campus or building Wi-Fi. A safer way for those networks, with Tailscale, is planned.
+- **Known limit:** at home the page loads over plain HTTP. Someone already on the same network could tamper with it or steal the phone's key. Use Thumbdesk only on Wi-Fi you trust, and not on shared, campus or building Wi-Fi. Elsewhere, use the Tailscale address: Tailscale encrypts everything between the two devices. See [Use Thumbdesk away from home](docs/away-from-home.md).
 
 ## Credits
 

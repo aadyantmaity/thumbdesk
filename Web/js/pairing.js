@@ -58,13 +58,17 @@ const messages = {
   permission: "Thumbdesk needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
   unreachable:
     "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi. If that does not help, open the address Thumbdesk shows on your Mac.",
+  tailscale:
+    "Your Mac can’t be reached. Check that Tailscale is on, on this iPhone and on your Mac, and that Thumbdesk is open and your Mac is awake.",
   ended: "Your Mac ended the connection.",
   asleep: "Your Mac is asleep. Wake it at the Mac, and your screen comes back here.",
   replaced: "Your Mac is showing its screen on another device or in another tab.",
   dark: "Your Mac’s screen is off. Turn it on at the Mac, or try again.",
 };
 
-export function messageFor(code) {
+/** `host` is the address of this page. Tailscale's start with 100. */
+export function messageFor(code, host = globalThis.location?.hostname ?? "") {
+  if (code === "unreachable" && host.startsWith("100.")) return messages.tailscale;
   return messages[code] ?? "Your Mac could not start the picture. Try again.";
 }
 

@@ -18,6 +18,8 @@ test("only problems that can pass offer another try", () => {
   }
   assert.equal(canRetry("unreachable"), true);
   assert.match(messageFor("something new"), /Try again/);
+  assert.match(messageFor("unreachable", "10.0.0.5"), /Wi-Fi/);
+  assert.match(messageFor("unreachable", "100.70.1.2"), /Tailscale/);
 });
 
 test("waiting for addresses ends when they are complete or time is up", async () => {
