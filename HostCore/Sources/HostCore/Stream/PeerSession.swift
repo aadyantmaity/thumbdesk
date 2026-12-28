@@ -4,18 +4,22 @@ import Foundation
 /// One connection to one phone. It is used once.
 @MainActor
 final class PeerSession: NSObject {
-    enum Event { case connected, ended }
+    enum Event { case connected, message(PhoneMessage), ended }
 
-    static var maxBitrate = 20_000_000
     /// WebRTC would start at 0.3 Mbps. The Mac's encoder then stays near that rate even after the
     /// connection allows far more, and everything that moves turns to blocks.
     static var startBitrate = 6_000_000
+    /// Needed even though the video has its own limit. Without it WebRTC guesses the speed of the
+    /// connection far too low, and the delay grows from about 80 to 300 ms.
+    static let connectionLimit = 20_000_000
     static let gatheringLimit: Duration = .seconds(2)
     static let connectLimit: Duration = .seconds(15)
     /// Wi-Fi can drop out for a moment, so wait before giving up.
     static let disconnectLimit: Duration = .seconds(6)
 
     private static let factory: RTCPeerConnectionFactory = {
+        let options: any WebRTCOptions.Type = PinnedWebRTCOptions.self
+        options.showPicturesImmediately()
         RTCInitializeSSL()
         return RTCPeerConnectionFactory(
             encoderFactory: EncoderFactory(),
@@ -27,9 +31,16 @@ final class PeerSession: NSObject {
     private let track: RTCVideoTrack
     private var connection: RTCPeerConnection?
     private var deadline: Task<Void, Never>?
+    private var control: RTCDataChannel?
+    private var messageLimit = RateLimit(perSecond: 200)
+    private var settings: StreamSettings
     private var lastReport: (time: Double, frames: Double, bytes: Double, quality: Double)?
 
-    init(frames: LatestFrame, onEvent: @escaping @MainActor (PeerSession, Event) -> Void) {
+    init(
+        frames: LatestFrame, settings: StreamSettings = .standard,
+        onEvent: @escaping @MainActor (PeerSession, Event) -> Void
+    ) {
+        self.settings = settings
         self.onEvent = onEvent
         let source = Self.factory.videoSource(forScreenCast: true)
         track = Self.factory.videoTrack(with: source, trackId: "screen")
@@ -56,11 +67,11 @@ final class PeerSession: NSObject {
             let transceiver = connection.transceivers.first(where: { $0.mediaType == .video }),
             transceiver.sender.track != nil
         else { throw OfferError.malformed }
-        limitBitrate(of: transceiver.sender)
+        applySettings()
 
         connection.setBweMinBitrateBps(
             nil, currentBitrateBps: NSNumber(value: Self.startBitrate),
-            maxBitrateBps: NSNumber(value: Self.maxBitrate))
+            maxBitrateBps: NSNumber(value: Self.connectionLimit))
 
         let answer = try await connection.answer(for: constraints)
         try await connection.setLocalDescription(answer)
@@ -75,6 +86,8 @@ final class PeerSession: NSObject {
     func close() {
         deadline?.cancel()
         sender.stop()
+        control?.delegate = nil
+        control = nil
         connection?.delegate = nil
         connection?.close()
         connection = nil
@@ -118,11 +131,36 @@ final class PeerSession: NSObject {
             video.values["qualityLimitationReason"] as? String ?? "?")
     }
 
-    private func limitBitrate(of sender: RTCRtpSender) {
+    func use(_ settings: StreamSettings) {
+        self.settings = settings
+        applySettings()
+    }
+
+    func send(_ message: Data) {
+        guard let control, control.readyState == .open else { return }
+        control.sendData(RTCDataBuffer(data: message, isBinary: false))
+    }
+
+    fileprivate func received(_ data: Data) {
+        guard connection != nil, messageLimit.allows(), let message = try? PhoneMessage(data)
+        else { return }
+        onEvent(self, .message(message))
+    }
+
+    fileprivate func opened(_ channel: RTCDataChannel) {
+        guard connection != nil, control == nil, channel.label == "control" else {
+            return channel.close()
+        }
+        control = channel
+        channel.delegate = self
+    }
+
+    private func applySettings() {
+        guard let sender = connection?.senders.first(where: { $0.track?.kind == "video" }) else { return }
         let parameters = sender.parameters
         for encoding in parameters.encodings {
-            encoding.maxBitrateBps = NSNumber(value: Self.maxBitrate)
-            encoding.maxFramerate = 60
+            encoding.maxBitrateBps = NSNumber(value: settings.mbps * 1_000_000)
+            encoding.maxFramerate = NSNumber(value: settings.fps)
         }
         // Small text must stay readable, so drop pictures before dropping detail.
         parameters.degradationPreference =
@@ -180,5 +218,19 @@ extension PeerSession: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didGenerate _: RTCIceCandidate) {}
     nonisolated func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
-    nonisolated func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
+    nonisolated func peerConnection(_: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        // The main queue, unlike separate tasks, promises to keep the order.
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.opened(dataChannel) } }
+    }
+}
+
+extension PeerSession: RTCDataChannelDelegate {
+    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+
+    nonisolated func dataChannel(
+        _ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer
+    ) {
+        let data = buffer.data
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.received(data) } }
+    }
 }

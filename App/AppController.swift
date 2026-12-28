@@ -8,6 +8,7 @@ import SwiftUI
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let capturer: ScreenCapturer
     let host: PhoneHost
+    private let speedTest = SpeedTestOverlay()
     private var connectWindow: NSWindow?
     private var permissionWindow: NSWindow?
     private var previewWindow: NSWindow?
@@ -17,6 +18,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         capturer = ScreenCapturer()
         host = PhoneHost(capturer: capturer)
         super.init()
+        host.testScreen = speedTest
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

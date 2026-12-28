@@ -11,6 +11,16 @@ public struct PixelSize: Equatable, Sendable {
     }
 }
 
+public struct CaptureQuality: Equatable, Sendable {
+    public var maxLongSide: Int
+    public var fps: Int
+
+    public init(maxLongSide: Int = 1920, fps: Int = 60) {
+        self.maxLongSide = maxLongSide
+        self.fps = fps
+    }
+}
+
 /// One NV12 picture of the screen. The buffer is never written after capture.
 public struct CapturedFrame: @unchecked Sendable {
     public let pixelBuffer: CVPixelBuffer

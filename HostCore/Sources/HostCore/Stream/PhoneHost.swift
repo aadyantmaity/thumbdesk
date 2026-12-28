@@ -3,6 +3,15 @@ import Network
 import Observation
 import os
 
+/// Shows things on the Mac's screen for the speed test.
+@MainActor
+public protocol SpeedTestScreen: AnyObject {
+    /// Changes the color of a small square and says where it is. Odd is magenta, even is green.
+    func flash(isOdd: Bool) -> MarkerPosition?
+    func setTestPage(visible: Bool)
+    func hideAll()
+}
+
 /// Lets one phone at a time see the screen.
 @MainActor
 @Observable
@@ -16,6 +25,8 @@ public final class PhoneHost {
         guard let port, let address else { return nil }
         return URL(string: "http://\(address):\(port)/#k=\(key.text)")
     }
+
+    @ObservationIgnored public weak var testScreen: (any SpeedTestScreen)?
 
     private var port: UInt16?
     private var address: String?
@@ -53,6 +64,7 @@ public final class PhoneHost {
         session?.close()
         session = nil
         isPhoneConnected = false
+        endTest()
         capturer.stop(for: .phone)
     }
 
@@ -66,6 +78,7 @@ public final class PhoneHost {
         do {
             let answer = try await new.answer(offer)
             session?.close()
+            endTest()
             session = new
             isPhoneConnected = false
             capturer.start(for: .phone)
@@ -83,8 +96,36 @@ public final class PhoneHost {
             isPhoneConnected = true
             Task { await logEncoder(of: session) }
             Task { await logNumbers(of: session) }
+        case .message(let message): handle(message, from: session)
         case .ended: disconnect()
         }
+    }
+
+    private func handle(_ message: PhoneMessage, from session: PeerSession) {
+        switch message {
+        case .flash(let number):
+            if let position = testScreen?.flash(isOdd: number % 2 == 1) { session.send(position.message) }
+        case .test(let isOn):
+            if isOn { testScreen?.setTestPage(visible: true) } else { endTest() }
+        case .tune(let settings):
+            log.notice(
+                "Settings: \(settings.size) wide, \(settings.fps) fps, \(settings.mbps) Mbps")
+            use(settings)
+        case .result(let result):
+            log.notice(
+                "Result: \(result.label, privacy: .public): delay \(result.middle, format: .fixed(precision: 0)) ms, worst \(result.worst, format: .fixed(precision: 0)), missed \(result.missed), \(result.fps, format: .fixed(precision: 1)) fps, \(result.mbps, format: .fixed(precision: 1)) Mbps, rtt \(result.rtt, format: .fixed(precision: 0)), dropped \(result.dropped)")
+        }
+    }
+
+    private func use(_ settings: StreamSettings) {
+        capturer.quality = CaptureQuality(maxLongSide: settings.size, fps: settings.fps)
+        session?.use(settings)
+    }
+
+    /// Clears the test from the Mac's screen and goes back to the normal settings.
+    private func endTest() {
+        testScreen?.hideAll()
+        use(.standard)
     }
 
     private func logEncoder(of session: PeerSession) async {

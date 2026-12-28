@@ -10,9 +10,10 @@ final class EncoderFactory: NSObject, RTCVideoEncoderFactory {
     private static let level = "34"
 
     func createEncoder(_ info: RTCVideoCodecInfo) -> (any RTCVideoEncoder)? {
-        RTCVideoEncoderH264(
-            codecInfo: RTCVideoCodecInfo(
-                name: info.name, parameters: Self.raisingLevel(in: info.parameters)))
+        RecoveringEncoder(
+            RTCVideoEncoderH264(
+                codecInfo: RTCVideoCodecInfo(
+                    name: info.name, parameters: Self.raisingLevel(in: info.parameters))))
     }
 
     /// Only H.264. WebRTC sends the first codec in the browser's list that we support, whatever our

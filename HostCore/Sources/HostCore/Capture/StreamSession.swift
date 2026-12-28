@@ -14,6 +14,10 @@ final class StreamSession: NSObject, CaptureSession {
     private var wantedExclusions: [CGWindowID] = []
     private var appliedExclusions: [CGWindowID] = []
     private var isUpdatingFilter = false
+    private var wantedQuality = CaptureQuality()
+    private var appliedQuality = CaptureQuality()
+    private var isUpdatingQuality = false
+    private var pixels = PixelSize(width: 0, height: 0)
 
     init(
         display: CGDirectDisplayID, queue: DispatchQueue,
@@ -36,6 +40,7 @@ final class StreamSession: NSObject, CaptureSession {
                 } else {
                     onEvent(.started(size))
                     updateFilterIfNeeded()
+                    updateQualityIfNeeded()
                 }
             } catch {
                 stream = nil  // The stream may hold this object, so do not keep both alive.
@@ -54,6 +59,32 @@ final class StreamSession: NSObject, CaptureSession {
     func exclude(_ windows: [CGWindowID]) {
         wantedExclusions = windows
         updateFilterIfNeeded()
+    }
+
+    func use(_ quality: CaptureQuality) {
+        wantedQuality = quality
+        updateQualityIfNeeded()
+    }
+
+    private func updateQualityIfNeeded() {
+        guard hasStarted, !isStopped, !isUpdatingQuality, wantedQuality != appliedQuality
+        else { return }
+        isUpdatingQuality = true
+        Task {
+            while !isStopped, wantedQuality != appliedQuality {
+                // If this fails, the old size stays, which is no reason to end the stream.
+                let quality = wantedQuality
+                appliedQuality = quality
+                if let size = pixels.scaledForCapture(maxLongSide: quality.maxLongSide),
+                    let stream, !isStopped,
+                    (try? await stream.updateConfiguration(
+                        Self.configuration(for: size, fps: quality.fps))) != nil
+                {
+                    if !isStopped { onEvent(.resized(size)) }
+                }
+            }
+            isUpdatingQuality = false
+        }
     }
 
     /// Runs one update at a time. Changes made during an update, or during the start, are applied after it.
@@ -105,10 +136,14 @@ final class StreamSession: NSObject, CaptureSession {
         let wanted = wantedExclusions
         let (filter, pixels, foundAll) = try await makeFilter(excluding: wanted)
         if foundAll { appliedExclusions = wanted }
-        guard !isStopped, let size = pixels.scaledForCapture() else { throw StreamFailure.other }
+        let quality = wantedQuality
+        guard !isStopped, let size = pixels.scaledForCapture(maxLongSide: quality.maxLongSide)
+        else { throw StreamFailure.other }
+        self.pixels = pixels
+        appliedQuality = quality
 
         let stream = SCStream(
-            filter: filter, configuration: Self.configuration(for: size), delegate: self)
+            filter: filter, configuration: Self.configuration(for: size, fps: quality.fps), delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         self.stream = stream
         try await stream.startCapture()
@@ -121,7 +156,7 @@ final class StreamSession: NSObject, CaptureSession {
         stream = nil
     }
 
-    static func configuration(for size: PixelSize) -> SCStreamConfiguration {
+    static func configuration(for size: PixelSize, fps: Int) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
         configuration.width = size.width
         configuration.height = size.height
@@ -130,7 +165,7 @@ final class StreamSession: NSObject, CaptureSession {
         configuration.preservesAspectRatio = false
         configuration.showsCursor = true
         configuration.capturesAudio = false
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         configuration.colorMatrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2
         configuration.colorSpaceName = CGColorSpace.sRGB

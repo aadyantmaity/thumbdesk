@@ -25,6 +25,7 @@ struct CaptureMachine {
         case permissionRequested
         case permissionRefreshed
         case streamStarted(id: Int, size: PixelSize)
+        case streamResized(id: Int, size: PixelSize)
         case streamFailed(id: Int, StreamFailure)
         case timerFired(id: Int)
         case slept(SleepSource)
@@ -113,6 +114,9 @@ struct CaptureMachine {
             refusal = nil
             captureSize = size
             phase = .running(stream: id, since: context.now)
+        case .streamResized(let id, let size):
+            guard case .running(id, _) = phase else { break }
+            captureSize = size
         case .streamFailed(let id, let failure):
             guard id == currentStream else { break }
             streamFailed(failure, context)

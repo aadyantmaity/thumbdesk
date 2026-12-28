@@ -22,6 +22,7 @@ private final class FakeSession: CaptureSession {
     func start() { isStarted = true }
     func stop() { isStopped = true }
     func exclude(_ windows: [CGWindowID]) { excluded.append(windows) }
+    func use(_ quality: CaptureQuality) {}
 }
 
 @MainActor

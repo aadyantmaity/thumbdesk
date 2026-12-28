@@ -24,6 +24,10 @@ public final class ScreenCapturer {
         }
     }
 
+    public var quality = CaptureQuality() {
+        didSet { if quality != oldValue { session?.stream.use(quality) } }
+    }
+
     /// Called when someone stops capture from the macOS menu bar control.
     @ObservationIgnored var onStoppedByUser: (() -> Void)?
     @ObservationIgnored private var users: Set<CaptureUser> = []
@@ -88,12 +92,14 @@ public final class ScreenCapturer {
                 { [weak self] event in
                     switch event {
                     case .started(let size): self?.send(.streamStarted(id: id, size: size))
+                    case .resized(let size): self?.send(.streamResized(id: id, size: size))
                     case .failed(let failure): self?.send(.streamFailed(id: id, failure))
                     }
                 })
             session = (id, stream)
             frames.accept(source: id)
             stream.exclude(excludedWindowIDs)
+            stream.use(quality)
             stream.start()
         case .stopStream(let id):
             guard let session, session.id == id else { return }

@@ -9,6 +9,15 @@
   </head>
   <body>
     <video id="screen" autoplay muted playsinline aria-label="Your Mac’s screen"></video>
+    <button id="stats-toggle" type="button" aria-expanded="false" aria-controls="panel" hidden>Stats</button>
+    <div id="panel" hidden>
+      <p id="stats">Measuring…</p>
+      <div class="buttons">
+        <button id="test" type="button">Test Delay</button>
+        <button id="compare" type="button">Compare Settings</button>
+      </div>
+      <p id="result" role="status"></p>
+    </div>
     <div id="notice" role="status">
       <p id="message">Connecting to your Mac…</p>
       <button id="action" type="button" hidden>Try Again</button>

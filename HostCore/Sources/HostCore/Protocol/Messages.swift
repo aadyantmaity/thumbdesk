@@ -1,0 +1,108 @@
+import Foundation
+
+/// Picture settings the speed test can compare.
+public struct StreamSettings: Equatable, Sendable {
+    /// The longer side of the picture, in pixels.
+    public var size: Int
+    public var fps: Int
+    public var mbps: Int
+
+    public init(size: Int, fps: Int, mbps: Int) {
+        self.size = size
+        self.fps = fps
+        self.mbps = mbps
+    }
+
+    public static let standard = StreamSettings(size: 1920, fps: 60, mbps: 20)
+}
+
+/// What a phone may ask for. Anything that does not fit exactly is refused.
+enum PhoneMessage: Equatable {
+    static let maxSize = 1024
+
+    /// Change the color of the test square, so the phone can time how long it takes to see it.
+    case flash(number: Int)
+    /// Show or hide the moving test page.
+    case test(isOn: Bool)
+    case tune(StreamSettings)
+    /// One measurement, for the log. All of it is numbers except the name of the setting.
+    case result(SpeedResult)
+
+    struct SpeedResult: Equatable, Decodable {
+        var label: String
+        var middle, worst, fps, mbps, rtt: Double
+        var missed, dropped: Int
+    }
+
+    struct Refused: Error {}
+
+    init(_ data: Data) throws {
+        guard data.count <= Self.maxSize else { throw Refused() }
+        let decoder = JSONDecoder()
+        let head = try decoder.decode(Head.self, from: data)
+        guard head.v == 1 else { throw Refused() }
+        switch head.t {
+        case "flash":
+            let body = try decoder.decode(Flash.self, from: data)
+            guard (0...1_000_000).contains(body.n) else { throw Refused() }
+            self = .flash(number: body.n)
+        case "test":
+            self = .test(isOn: try decoder.decode(Test.self, from: data).on)
+        case "tune":
+            let body = try decoder.decode(Tune.self, from: data)
+            guard (640...1920).contains(body.size), (10...60).contains(body.fps),
+                (1...50).contains(body.mbps)
+            else { throw Refused() }
+            self = .tune(StreamSettings(size: body.size, fps: body.fps, mbps: body.mbps))
+        case "result":
+            let body = try decoder.decode(SpeedResult.self, from: data)
+            // The label goes into the log, so it must not be able to hold anything else.
+            guard body.label.wholeMatch(of: /[A-Za-z0-9 .,]{1,40}/) != nil,
+                [body.middle, body.worst, body.fps, body.mbps, body.rtt].allSatisfy({
+                    (0...100_000).contains($0)
+                }),
+                (0...1000).contains(body.missed), (0...1_000_000).contains(body.dropped)
+            else { throw Refused() }
+            self = .result(body)
+        default: throw Refused()
+        }
+    }
+
+    private struct Head: Decodable { var v: Int; var t: String }
+    private struct Flash: Decodable { var n: Int }
+    private struct Test: Decodable { var on: Bool }
+    private struct Tune: Decodable { var size, fps, mbps: Int }
+}
+
+/// Where the middle of the test square is, from 0 to 1 across and down the shared display.
+public struct MarkerPosition: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    var message: Data {
+        Data(#"{"v":1,"t":"marker","x":\#(x),"y":\#(y)}"#.utf8)
+    }
+}
+
+/// Limits how many messages are read in one second.
+struct RateLimit {
+    var perSecond: Int
+    private var second: ContinuousClock.Instant?
+    private var count = 0
+
+    init(perSecond: Int) { self.perSecond = perSecond }
+
+    mutating func allows(at now: ContinuousClock.Instant = .now) -> Bool {
+        if second.map({ $0.duration(to: now) >= .seconds(1) }) ?? true {
+            second = now
+            count = 0
+        }
+        count += 1
+        return count <= perSecond
+    }
+}

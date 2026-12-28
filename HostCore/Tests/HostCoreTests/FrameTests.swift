@@ -78,7 +78,7 @@ struct FrameRateCounterTests {
 @MainActor
 struct StreamSessionTests {
     @Test func configurationMatchesThePlan() {
-        let configuration = StreamSession.configuration(for: PixelSize(width: 1920, height: 1248))
+        let configuration = StreamSession.configuration(for: PixelSize(width: 1920, height: 1248), fps: 60)
         #expect(configuration.width == 1920 && configuration.height == 1248)
         #expect(configuration.pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         #expect(configuration.showsCursor)

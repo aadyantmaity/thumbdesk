@@ -2,6 +2,7 @@ import AppKit
 
 enum CaptureSessionEvent: Sendable {
     case started(PixelSize)
+    case resized(PixelSize)
     case failed(StreamFailure)
 }
 
@@ -12,6 +13,8 @@ protocol CaptureSession: AnyObject {
     func stop()
     /// Leaves these windows out of the picture. May be called before or after `start()`.
     func exclude(_ windows: [CGWindowID])
+    /// Changes the size and frame rate. May be called before or after `start()`.
+    func use(_ quality: CaptureQuality)
 }
 
 /// Everything `ScreenCapturer` asks of macOS, so tests can run without the real screen.

@@ -45,8 +45,9 @@ export async function requestAnswer(key, sdp, fetcher = fetch) {
 }
 
 /** Connects and gives the video to `onStream`. `onEnd` gets a code if it fails now or later. */
-export function connect({ key, onStream, onEnd }) {
+export function connect({ key, onStream, onMessage, onEnd }) {
   const pc = new RTCPeerConnection({ iceServers: [] });
+  const control = pc.createDataChannel("control");
   let isOver = false;
   let wasConnected = false;
   let timer;
@@ -60,6 +61,18 @@ export function connect({ key, onStream, onEnd }) {
     if (isOver) return;
     close();
     onEnd(code);
+  };
+
+  control.addEventListener("message", (event) => {
+    try {
+      const message = JSON.parse(event.data);
+      if (message.v === 1) onMessage(message);
+    } catch {
+      // Not for us.
+    }
+  });
+  const send = (message) => {
+    if (control.readyState === "open") control.send(JSON.stringify({ v: 1, ...message }));
   };
 
   pc.addEventListener("track", (event) => onStream(event.streams[0] ?? new MediaStream([event.track])));
@@ -86,5 +99,5 @@ export function connect({ key, onStream, onEnd }) {
     await pc.setRemoteDescription({ type: "answer", sdp });
   })().catch((error) => end(error.code ?? "failed"));
 
-  return { pc, close };
+  return { pc, send, close };
 }

@@ -39,4 +39,20 @@ struct PeerSessionTests {
         #expect(raised == ["profile-level-id": "640c34", "packetization-mode": "1"])
         #expect(EncoderFactory.raisingLevel(in: [:]).isEmpty)
     }
+
+    @Test func theEncoderRestartsOnlyForAWorthwhileRise() {
+        var recovery = BitrateRecovery(bitrate: 6000, now: 0)
+        #expect(!step(&recovery, 8000, 10))  // Too small a rise.
+        #expect(!step(&recovery, 1000, 11))  // Falling works without a restart.
+        #expect(!step(&recovery, 0, 12))
+        #expect(!step(&recovery, 1400, 13))
+        #expect(step(&recovery, 5000, 14))  // Back from the dip.
+        #expect(!step(&recovery, 9000, 15))  // Too soon after the last restart.
+        #expect(step(&recovery, 9000, 16.5))
+        #expect(recovery.stuckAt == 9000)
+    }
+
+    private func step(_ recovery: inout BitrateRecovery, _ bitrate: UInt32, _ now: Double) -> Bool {
+        recovery.needsRestart(for: bitrate, now: now)
+    }
 }

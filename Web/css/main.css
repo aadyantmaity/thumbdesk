@@ -53,3 +53,57 @@ body {
   font: inherit;
   font-weight: 600;
 }
+
+#stats-toggle,
+#panel button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #2c2c2e;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+}
+
+#panel button:disabled {
+  opacity: 0.4;
+}
+
+#stats-toggle {
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+
+#panel {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  max-width: calc(100% - 120px);
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 80%);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+}
+
+#panel p {
+  margin: 0;
+}
+
+#panel .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  white-space: normal;
+}
+
+#stats-toggle[hidden],
+#panel[hidden] {
+  display: none;
+}

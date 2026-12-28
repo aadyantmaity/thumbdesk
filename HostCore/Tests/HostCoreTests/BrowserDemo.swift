@@ -2,6 +2,7 @@ import CoreMedia
 import CoreText
 import Foundation
 import Testing
+import os
 
 @testable import HostCore
 
@@ -43,11 +44,10 @@ struct BrowserDemo {
         if let start = environment["START_MBPS"].flatMap(Double.init) {
             PeerSession.startBitrate = Int(start * 1_000_000)
         }
-        if let limit = environment["MAX_MBPS"].flatMap(Double.init) {
-            PeerSession.maxBitrate = Int(limit * 1_000_000)
-        }
         let capturer = ScreenCapturer(system: system)
         let host = PhoneHost(capturer: capturer)
+        let screen = PretendScreen()
+        host.testScreen = screen
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")
         await host.start(webDirectory: web.standardizedFileURL)
         let link = try #require(host.link)
@@ -62,6 +62,19 @@ struct BrowserDemo {
             try await Task.sleep(for: .milliseconds(100))
         }
     }
+}
+
+/// What the speed test asked for, read by the painter.
+private let marker = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+
+@MainActor
+private final class PretendScreen: SpeedTestScreen {
+    func flash(isOdd: Bool) -> MarkerPosition? {
+        marker.withLock { $0 = isOdd }
+        return MarkerPosition(x: 0.04, y: 0.5)
+    }
+    func setTestPage(visible: Bool) {}
+    func hideAll() { marker.withLock { $0 = nil } }
 }
 
 @MainActor
@@ -86,7 +99,7 @@ private final class Painter: CaptureSession {
             var number = 0
             while !Task.isCancelled {
                 if BrowserDemo.showsText {
-                    if number % 720 >= 240 || number % 60 == 0 { onFrame(paintText(number, size)) }
+                    if number % 720 >= 240 || number % 60 == 0 || marker.withLock({ $0 }) != nil { onFrame(paintText(number, size)) }
                 } else if number / 480 % 2 == 0 {
                     onFrame(paint(number, size))
                 }
@@ -98,6 +111,7 @@ private final class Painter: CaptureSession {
 
     func stop() { task?.cancel() }
     func exclude(_ windows: [CGWindowID]) {}
+    func use(_ quality: CaptureQuality) {}
 }
 
 /// Light text on dark gray, like a terminal, three screens long.
@@ -145,6 +159,22 @@ private func paint(_ number: Int, _ size: PixelSize) -> CapturedFrame {
     }
 }
 
+private func paintMarker(on buffer: CVPixelBuffer, _ size: PixelSize) {
+    guard let isOdd = marker.withLock({ $0 }) else { return }
+    CVPixelBufferLockBaseAddress(buffer, [])
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    let (y, cb, cr): (UInt8, UInt8, UInt8) = isOdd ? (78, 214, 230) : (173, 42, 26)
+    let left = size.width * 4 / 100 - 46, top = size.height / 2 - 46
+    for plane in 0...1 {
+        let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!.assumingMemoryBound(to: UInt8.self)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
+        for line in 0..<(92 >> plane) {
+            let start = base + ((top >> plane) + line) * row + left / 2 * 2
+            for x in 0..<92 { start[x] = plane == 0 ? y : x % 2 == 0 ? cb : cr }
+        }
+    }
+}
+
 /// Makes a picture without color. The closure fills in the brightness.
 private func makePicture(
     _ size: PixelSize, _ draw: (_ base: UnsafeMutableRawPointer, _ row: Int) -> Void
@@ -158,6 +188,7 @@ private func makePicture(
     memset(
         CVPixelBufferGetBaseAddressOfPlane(buffer, 1)!, 128,
         CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) * CVPixelBufferGetHeightOfPlane(buffer, 1))
+    defer { paintMarker(on: buffer, size) }
     draw(
         CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!, CVPixelBufferGetBytesPerRowOfPlane(buffer, 0))
     CVPixelBufferUnlockBaseAddress(buffer, [])
