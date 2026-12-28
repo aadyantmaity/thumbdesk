@@ -10,6 +10,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let host: PhoneHost
     private let speedTest = SpeedTestOverlay()
     private var connectWindow: NSWindow?
+    private var settingsWindow: NSWindow?
     private var permissionWindow: NSWindow?
     private var previewWindow: NSWindow?
     private var preview: PreviewView?
@@ -19,6 +20,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host = PhoneHost(capturer: capturer)
         super.init()
         host.testScreen = speedTest
+        // The window can be behind others when the phone sends the code.
+        host.onRequest = { [weak self] in self?.bringToFront(self?.connectWindow) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -65,7 +68,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             connectWindow = makeWindow(
                 title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host))
         }
+        host.startPairing()
         bringToFront(connectWindow)
+    }
+
+    func showSettingsWindow() {
+        if settingsWindow == nil {
+            settingsWindow = makeWindow(
+                title: "Thumbdesk Settings", style: [.titled, .closable],
+                content: SettingsView(
+                    host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
+        }
+        bringToFront(settingsWindow)
     }
 
     func showPreviewWindow() {
@@ -109,7 +123,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if window === permissionWindow {
             permissionWindow = nil
         } else if window === connectWindow {
+            host.stopPairing()
             connectWindow = nil
+        } else if window === settingsWindow {
+            settingsWindow = nil
         }
     }
 

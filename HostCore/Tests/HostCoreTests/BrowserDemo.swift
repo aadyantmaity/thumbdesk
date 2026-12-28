@@ -51,11 +51,12 @@ struct BrowserDemo {
             PeerSession.startBitrate = Int(start * 1_000_000)
         }
         let capturer = ScreenCapturer(system: system)
-        let host = PhoneHost(capturer: capturer)
+        let host = PhoneHost(capturer: capturer, store: FakeStore().store)
         let screen = PretendScreen()
         host.testScreen = screen
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")
         await host.start(webDirectory: web.standardizedFileURL)
+        host.startPairing()
         let link = try #require(host.link)
         try link.absoluteString.write(toFile: Self.linkFile!, atomically: true, encoding: .utf8)
 
@@ -65,6 +66,16 @@ struct BrowserDemo {
             let status = "phone: \(host.isPhoneConnected), capture: \(capturer.state)"
             if status != last { print("DEMO \(status)") }
             last = status
+            // There is nobody to click. The script checks the number that is printed here.
+            if case .asking(let request) = host.pairing.stage {
+                print("DEMO allows \(request.phoneName), number \(request.number)")
+                try await Task.sleep(for: .seconds(environment["THUMBDESK_DEMO_PAIR"] == nil ? 0 : 1.5))
+                host.pairing.allow(request)
+            }
+            if FileManager.default.fileExists(atPath: Self.linkFile! + ".remove"), let phone = host.phones.phones.first {
+                print("DEMO removes \(phone.name)")
+                host.remove(phone)
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
     }

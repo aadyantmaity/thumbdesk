@@ -63,17 +63,17 @@ final class PeerSession: NSObject {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let connection = Self.factory.peerConnection(
             with: configuration, constraints: constraints, delegate: self)
-        else { throw OfferError.failed }
+        else { throw RequestError.failed }
         self.connection = connection
         startDeadline(Self.connectLimit)
 
         do {
             try await connection.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer))
-        } catch { throw OfferError.malformed }
+        } catch { throw RequestError.malformed }
         guard connection.add(track, streamIds: ["screen"]) != nil,
             let transceiver = connection.transceivers.first(where: { $0.mediaType == .video }),
             transceiver.sender.track != nil
-        else { throw OfferError.malformed }
+        else { throw RequestError.malformed }
         applySettings()
 
         connection.setBweMinBitrateBps(
@@ -84,7 +84,7 @@ final class PeerSession: NSObject {
         try await connection.setLocalDescription(answer)
         await waitForGathering(connection)
         guard self.connection != nil, let sdp = connection.localDescription?.sdp else {
-            throw OfferError.failed
+            throw RequestError.failed
         }
         sender.start()
         return sdp
@@ -94,11 +94,20 @@ final class PeerSession: NSObject {
         deadline?.cancel()
         sender.stop()
         pictures?.cancel()
+        connection?.delegate = nil
+        if let connection {
+            // Nothing more is shown or accepted from here on. The connection lives a moment longer
+            // only to deliver the goodbye, or the phone would keep its last picture for seconds.
+            track.isEnabled = false
+            send(Data(#"{"v":1,"t":"bye"}"#.utf8))
+            Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                connection.close()
+            }
+        }
+        connection = nil
         control?.delegate = nil
         control = nil
-        connection?.delegate = nil
-        connection?.close()
-        connection = nil
     }
 
     /// What the encoder says about itself, once pictures are flowing.

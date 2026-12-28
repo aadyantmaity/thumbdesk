@@ -39,6 +39,8 @@ private struct MenuContent: View {
             Button("Connect iPhone…") { controller.showConnectWindow() }
         }
         Button("Show Screen Preview") { controller.showPreviewWindow() }
+        Button("Settings…") { controller.showSettingsWindow() }
+            .keyboardShortcut(",")
         Divider()
         Button("Quit Thumbdesk") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")

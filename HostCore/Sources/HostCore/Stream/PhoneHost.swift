@@ -20,25 +20,39 @@ public final class PhoneHost {
 
     public private(set) var state: State = .off
     public private(set) var isPhoneConnected = false
-    /// What the QR code holds. The key comes after `#`, which browsers never send to a server.
+    /// What the QR code holds. The code comes after `#`, which browsers never send to a server.
     public var link: URL? {
-        guard let port, let address else { return nil }
-        return URL(string: "http://\(address):\(port)/#k=\(key.text)")
+        guard case .showing(let code, _) = pairing.stage, let port, let address else { return nil }
+        return URL(string: "http://\(address):\(port)/#c=\(code)")
     }
 
+    /// False if there is no private network, for example without Wi-Fi.
+    public var isReachable: Bool { address != nil }
+    public let pairing = PairingDesk()
+    public let phones: PhoneList
+    /// Called when a phone sent the right code and someone has to decide.
+    @ObservationIgnored public var onRequest: (() -> Void)?
     @ObservationIgnored public weak var testScreen: (any SpeedTestScreen)?
 
     private var port: UInt16?
     private var address: String?
     @ObservationIgnored private let capturer: ScreenCapturer
-    @ObservationIgnored let key = ViewKey()
-    @ObservationIgnored private let server = WebServer()
+    @ObservationIgnored private var server: WebServer?
+    @ObservationIgnored private var phoneID: UUID?
+    @ObservationIgnored private var codeTimer: Task<Void, Never>?
+    @ObservationIgnored private var isUpdatingAddresses = false
+    @ObservationIgnored private var needsAddressUpdate = false
     @ObservationIgnored private var session: PeerSession?
     @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private let log = Logger(subsystem: "app.thumbdesk.mac", category: "stream")
 
-    public init(capturer: ScreenCapturer) {
+    public convenience init(capturer: ScreenCapturer) {
+        self.init(capturer: capturer, store: .keychain())
+    }
+
+    init(capturer: ScreenCapturer, store: PhoneStore) {
         self.capturer = capturer
+        phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
     }
 
@@ -46,16 +60,18 @@ public final class PhoneHost {
         guard state == .off || state == .failed else { return }
         state = .starting
         do {
-            let handler = RequestHandler(page: try WebPage(directory: webDirectory), key: key) {
-                [weak self] offer in
-                guard let self else { throw OfferError.failed }
-                return try await self.accept(offer)
-            }
-            port = try await server.start(handler: handler)
+            let page = try WebPage(directory: webDirectory)
+            let limit = FailureLimit()
+            let api = PhoneAPI(
+                pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
+                decision: { [weak self] in try await self.orFail().decision(ticket: $0) },
+                offer: { [weak self] in try await self.orFail().accept(key: $0, offer: $1) })
+            server = WebServer { RequestHandler(page: page, host: $0, limit: limit, api: api) }
+            await updateAddresses()
             watchNetwork()
             state = .ready
         } catch {
-            log.error("The web server did not start: \(error.localizedDescription, privacy: .public)")
+            log.error("The phone page could not be read: \(error.localizedDescription, privacy: .public)")
             state = .failed
         }
     }
@@ -63,24 +79,70 @@ public final class PhoneHost {
     public func disconnect() {
         session?.close()
         session = nil
+        phoneID = nil
         isPhoneConnected = false
         endTest()
         capturer.stop(for: .phone)
     }
 
-    /// The offer already carried the right key. A new phone replaces the old one only if it can be answered.
-    private func accept(_ offer: String) async throws -> String {
+    /// Shows a new code, and replaces it when it expires, until `stopPairing()`.
+    public func startPairing() {
+        if pairing.stage == .closed { pairing.showCode() }
+        codeTimer?.cancel()
+        codeTimer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.pairing.tick()
+            }
+        }
+    }
+
+    /// Destroys the code, so nobody can use one that is no longer on screen.
+    public func stopPairing() {
+        codeTimer?.cancel()
+        codeTimer = nil
+        pairing.close()
+    }
+
+    /// Cuts the phone off at once. It needs a new code to come back.
+    public func remove(_ phone: ApprovedPhone) {
+        phones.remove(phone.id)
+        if phoneID == phone.id { disconnect() }
+    }
+
+    private func pair(code: String, name: String) throws -> PhoneAPI.Ticket {
+        let request = try pairing.submit(code: code, name: name)
+        onRequest?()
+        return PhoneAPI.Ticket(ticket: request.ticket, number: request.number)
+    }
+
+    private func decision(ticket: String) throws -> PhoneAPI.Decision {
+        switch try pairing.collect(ticket: ticket) {
+        case .waiting: return PhoneAPI.Decision(state: "waiting")
+        case .denied: return PhoneAPI.Decision(state: "denied")
+        case .allowed(let name):
+            return PhoneAPI.Decision(state: "allowed", key: try phones.add(name: name))
+        }
+    }
+
+    /// A new phone replaces the old one only if it can be answered.
+    private func accept(key: String, offer: String) async throws -> String {
+        guard let phone = phones.phone(withKey: key) else { throw RequestError.wrongKey }
         capturer.refreshPermission()
-        guard !capturer.state.isMissingAccess else { throw OfferError.permission }
+        guard !capturer.state.isMissingAccess else { throw RequestError.permission }
         let new = PeerSession(frames: capturer.frames) { [weak self] session, event in
             self?.handle(event, from: session)
         }
         do {
             let answer = try await new.answer(offer)
+            // The phone may have been removed in the meantime.
+            guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close()
             endTest()
             session = new
+            phoneID = phone.id
             isPhoneConnected = false
+            phones.markUsed(phone.id)
             capturer.start(for: .phone)
             return answer
         } catch {
@@ -94,6 +156,8 @@ public final class PhoneHost {
         switch event {
         case .connected:
             isPhoneConnected = true
+            // Nobody is about to scan the code any more.
+            if case .showing = pairing.stage { pairing.close() }
             Task { await logEncoder(of: session) }
             Task { await logNumbers(of: session) }
         case .message(let message): handle(message, from: session)
@@ -151,12 +215,32 @@ public final class PhoneHost {
 
     /// The Mac's address changes when it joins another network.
     private func watchNetwork() {
-        address = LocalAddress.current()
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] _ in
-            Task { @MainActor in self?.address = LocalAddress.current() }
+            Task { @MainActor in await self?.updateAddresses() }
         }
         monitor.start(queue: .main)
         network = monitor
+    }
+
+    private func updateAddresses() async {
+        needsAddressUpdate = true
+        guard !isUpdatingAddresses, let server else { return }
+        isUpdatingAddresses = true
+        while needsAddressUpdate {
+            needsAddressUpdate = false
+            let wanted = LocalAddress.current()
+            await server.listen(on: wanted)
+            address = wanted.first { server.addresses.contains($0) }
+            port = server.port
+        }
+        isUpdatingAddresses = false
+    }
+}
+
+extension Optional where Wrapped == PhoneHost {
+    fileprivate func orFail() throws -> PhoneHost {
+        guard let self else { throw RequestError.failed }
+        return self
     }
 }

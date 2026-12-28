@@ -1,14 +1,9 @@
+import { ask, ConnectionError } from "./api.js";
+
 const GATHERING_LIMIT = 2000;
 const CONNECT_LIMIT = 15000;
 // Wi-Fi can drop out for a moment, so wait before giving up.
 const DISCONNECT_LIMIT = 6000;
-
-export class ConnectionError extends Error {
-  constructor(code) {
-    super(code);
-    this.code = code;
-  }
-}
 
 /** Resolves when all addresses are known, or after the limit with the ones found so far. */
 export function waitForGathering(pc, limit = GATHERING_LIMIT) {
@@ -25,23 +20,10 @@ export function waitForGathering(pc, limit = GATHERING_LIMIT) {
   });
 }
 
-export async function requestAnswer(key, sdp, fetcher = fetch) {
-  let response;
-  try {
-    response = await fetcher("/api/offer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key, sdp }),
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    throw new ConnectionError("unreachable");
-  }
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || typeof body.sdp !== "string") {
-    throw new ConnectionError(body.error ?? "failed");
-  }
-  return body.sdp;
+export async function requestAnswer(key, sdp, asker = ask) {
+  const answer = await asker("/api/offer", { key, sdp });
+  if (typeof answer.sdp !== "string") throw new ConnectionError("failed");
+  return answer.sdp;
 }
 
 /** Connects and gives the video to `onStream`. `onEnd` gets a code if it fails now or later. */
@@ -66,7 +48,9 @@ export function connect({ key, onStream, onMessage, onEnd }) {
   control.addEventListener("message", (event) => {
     try {
       const message = JSON.parse(event.data);
-      if (message.v === 1) onMessage(message);
+      if (message.v !== 1) return;
+      if (message.t === "bye") end("ended");
+      else onMessage(message);
     } catch {
       // Not for us.
     }

@@ -16,7 +16,10 @@ scripts/test.sh
 
 ## Safety
 
-The QR code contains a key that is new each time Thumbdesk starts. Anyone who has it and is on your network can see your screen until you quit the app. The page loads over plain HTTP, so use Thumbdesk only on Wi-Fi you trust.
+- **You approve each phone.** The QR code works once and expires after 5 minutes. The phone and the Mac then show the same 4-digit number, and you click Allow on the Mac.
+- **You can remove a phone** in Settings. It is cut off at once.
+- **Only private networks.** Thumbdesk listens only on home network and Tailscale addresses. It uses no company server.
+- **Known limit:** at home the page loads over plain HTTP. Someone already on the same network could tamper with it or steal the phone's key. Use Thumbdesk only on Wi-Fi you trust, and not on shared, campus or building Wi-Fi. A safer way for those networks, with Tailscale, is planned.
 
 ## Credits
 
