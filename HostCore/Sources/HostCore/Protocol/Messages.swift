@@ -33,6 +33,10 @@ enum PhoneMessage: Equatable {
     case key(KeyCommand)
     /// The phone's keyboard opened or closed.
     case typing(isOn: Bool)
+    /// Send the open apps now, and the front app from now on.
+    case apps
+    case activate(app: Int32)
+    case mac(MacAction)
     /// One measurement, for the log. All of it is numbers except the name of the setting.
     case result(SpeedResult)
 
@@ -104,6 +108,14 @@ enum PhoneMessage: Equatable {
             self = .key(.edit(delete: body.delete, text: body.s))
         case "typing":
             self = .typing(isOn: try decoder.decode(Test.self, from: data).on)
+        case "apps": self = .apps
+        case "activate":
+            self = .activate(app: try decoder.decode(Activate.self, from: data).id)
+        case "mac":
+            guard let action = MacAction(rawValue: try decoder.decode(Do.self, from: data).do) else {
+                throw Refused()
+            }
+            self = .mac(action)
         case "result":
             let body = try decoder.decode(SpeedResult.self, from: data)
             // The label goes into the log, so it must not be able to hold anything else.
@@ -158,6 +170,8 @@ enum PhoneMessage: Equatable {
     private struct Edit: Decodable { var delete: Int; var s: String }
     private struct Place: Decodable { var x, y: Double? }
     private struct Click: Decodable { var b: MouseCommand.Button; var n: Int; var mods: [String]? }
+    private struct Activate: Decodable { var id: Int32 }
+    private struct Do: Decodable { var `do`: String }
     private struct Head: Decodable { var v: Int; var t: String }
     private struct Flash: Decodable { var n: Int }
     private struct Test: Decodable { var on: Bool }

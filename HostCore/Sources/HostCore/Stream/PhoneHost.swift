@@ -43,6 +43,8 @@ public final class PhoneHost {
     @ObservationIgnored private let mouse: MouseController
     @ObservationIgnored private let keyboard: KeyboardController
     @ObservationIgnored private let findField: @MainActor () async -> TextField?
+    @ObservationIgnored private let desktop: Desktop
+    @ObservationIgnored private var apps: AppReporter?
     @ObservationIgnored private var focusWatch: Task<Void, Never>?
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var phoneID: UUID?
@@ -60,19 +62,21 @@ public final class PhoneHost {
             capturer: capturer, store: .keychain(),
             mouse: MouseController(system: MousePoster.system(isDryRun: isDryRun)),
             keyboard: KeyboardController(system: KeyboardPoster.system(isDryRun: isDryRun)),
-            findField: { await finder.find() },
+            findField: { await finder.find() }, desktop: .real(isDryRun: isDryRun),
             controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission())
     }
 
     init(
         capturer: ScreenCapturer, store: PhoneStore, mouse: MouseController,
         keyboard: KeyboardController, findField: @escaping @MainActor () async -> TextField?,
+        desktop: Desktop,
         controlPermission: ControlPermission
     ) {
         self.capturer = capturer
         self.mouse = mouse
         self.keyboard = keyboard
         self.findField = findField
+        self.desktop = desktop
         self.controlPermission = controlPermission
         phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
@@ -100,6 +104,7 @@ public final class PhoneHost {
 
     public func disconnect() {
         letGo()
+        stopReporting()
         session?.close()
         session = nil
         phoneID = nil
@@ -162,6 +167,7 @@ public final class PhoneHost {
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close()
             letGo()
+            stopReporting()
             endTest()
             session = new
             phoneID = phone.id
@@ -207,6 +213,18 @@ public final class PhoneHost {
         case .typing(let isOn):
             focusWatch?.cancel()
             focusWatch = isOn ? Task { await watchFocus(for: session) } : nil
+        case .apps:
+            guard isPhoneConnected else { return }
+            if apps == nil { apps = AppReporter(desktop: desktop) { [weak session] in session?.send($0) } }
+            apps?.report()
+        case .activate(let id):
+            guard isPhoneConnected, controlPermission.isAllowed,
+                let app = desktop.apps().first(where: { $0.id == id })
+            else { return }
+            desktop.activate(app)
+        case .mac(let action):
+            guard isPhoneConnected, controlPermission.isAllowed else { return }
+            run(action)
         case .flash(let number):
             if let position = testScreen?.flash(isOdd: number % 2 == 1) { session.send(position.message) }
         case .test(let isOn):
@@ -228,6 +246,25 @@ public final class PhoneHost {
         keyboard.stop()
         focusWatch?.cancel()
         focusWatch = nil
+    }
+
+    private func stopReporting() {
+        apps?.stop()
+        apps = nil
+    }
+
+    private func run(_ action: MacAction) {
+        switch action {
+        case .lock: keyboard.handle(.character("q", [.control, .command]))
+        case .sleep:
+            // Says goodbye first. Otherwise the phone waits for a Mac that does not answer.
+            disconnect()
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                desktop.run(.sleep)
+            }
+        default: desktop.run(action)
+        }
     }
 
     /// While the phone's keyboard is open, says where the text goes, so the phone can show it.

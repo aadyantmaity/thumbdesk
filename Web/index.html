@@ -48,6 +48,28 @@
           <button type="button" data-close>Done</button>
         </div>
       </div>
+      <div id="sheet" role="group" aria-label="Apps and Mac controls" hidden>
+        <div id="app-list"></div>
+        <div class="buttons">
+          <button type="button" data-do="quieter">Quieter</button>
+          <button type="button" data-do="louder">Louder</button>
+          <button type="button" data-do="mute">Mute</button>
+          <button type="button" data-do="mission-control">Mission Control</button>
+          <button type="button" data-do="lock">Lock</button>
+          <button id="sleep" type="button">Sleep…</button>
+        </div>
+        <div id="sleep-question" hidden>
+          <p>Put your Mac to sleep? This iPhone will be disconnected.</p>
+          <div class="buttons">
+            <button type="button" data-do="sleep">Sleep</button>
+            <button id="stay" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <div id="app-row" hidden>
+        <button id="opener" type="button" aria-expanded="false" aria-controls="sheet"><img alt="" hidden>Apps</button>
+        <div id="app-buttons"></div>
+      </div>
       <div id="bar">
         <div id="modes" role="group" aria-label="How your finger works">
           <button type="button" data-mode="direct" aria-pressed="true">Direct</button>

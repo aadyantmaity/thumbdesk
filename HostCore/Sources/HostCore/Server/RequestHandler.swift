@@ -137,7 +137,7 @@ struct RequestHandler: HTTPHandler {
                 HTTPHeader("Referrer-Policy"): "no-referrer",
                 HTTPHeader("X-Content-Type-Options"): "nosniff",
                 HTTPHeader("Content-Security-Policy"):
-                    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; "
                     + "media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'; "
                     + "frame-ancestors 'none'",
             ],

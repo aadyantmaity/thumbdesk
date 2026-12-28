@@ -1,5 +1,6 @@
 import { canRetry, codeFromHash, deviceName, messageFor, pair, savedKey } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
+import { Apps } from "./apps.js";
 import { Keyboard } from "./keyboard.js";
 import { Mouse } from "./mouse.js";
 import { Panel } from "./panel.js";
@@ -39,8 +40,11 @@ const keyboard = new Keyboard({
   onChange(isOpen) {
     document.documentElement.classList.toggle("typing", isOpen);
     typedField = undefined;
-    if (isOpen) panel.close();
-    else screen.stopTyping();
+    if (isOpen) {
+      panel.close();
+      apps.close();
+    }
+    if (!isOpen) screen.stopTyping();
   },
 });
 typeButton.onclick = () => keyboard.open();
@@ -63,6 +67,19 @@ function showTyping(message) {
   screen.showTyping(message, { isNew: field !== typedField });
   typedField = field;
 }
+
+const apps = new Apps({
+  row: document.querySelector("#app-row"),
+  buttons: document.querySelector("#app-buttons"),
+  opener: document.querySelector("#opener"),
+  sheet: document.querySelector("#sheet"),
+  send: (message) => connection?.send(message),
+  press: (key, mods) => keyboard.press(key, mods),
+  onBlocked: explainPermission,
+  // The other app can be anywhere on the screen.
+  onSwitch: () => screen.reset(),
+  onLock: () => showHint("Your Mac is locking. You may have to unlock it at the Mac."),
+});
 
 function explainPermission() {
   showHint(
@@ -133,6 +150,7 @@ function fail(reason) {
 }
 
 function stopTyping() {
+  apps.reset();
   keyboard.close();
   keyboard.isAllowed = false;
   typeButton.hidden = true;
@@ -186,6 +204,7 @@ function start() {
       screen.handle(message);
       mouse.handle(message);
       keyboard.handle(message);
+      apps.handle(message);
       showTyping(message);
       test?.handle(message);
     },

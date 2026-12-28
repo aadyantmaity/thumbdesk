@@ -84,6 +84,13 @@ struct BrowserDemo {
                         number: 1, frame: CGRect(x: 900, y: 600, width: 400, height: 60),
                         caret: CGRect(x: 960, y: 610, width: 1, height: 17))
             },
+            desktop: {
+                // The real list of apps, but nothing is switched or run.
+                var desktop = Desktop.real(isDryRun: true)
+                desktop.activate = { _ in print("SWITCH") }
+                desktop.run = { print("MAC \($0)") }
+                return desktop
+            }(),
             controlPermission: ControlPermission(check: {
                 environment["THUMBDESK_DEMO_CONTROL"] != "0"
             }))
