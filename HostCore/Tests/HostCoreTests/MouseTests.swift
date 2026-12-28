@@ -116,8 +116,8 @@ struct MouseTests {
         #expect(scroll.getIntegerValueField(.scrollWheelEventPointDeltaAxis2) == 5)
     }
 
-    /// Fingers moving down must move the page down, like on the iPhone: natural scrolling.
-    @Test func thePageFollowsTheFingers() async throws {
+    /// The page decides the direction for the fingers. This is what the Mac does with it.
+    @Test func aPositiveScrollMovesThePageDown() async throws {
         final class Page: NSView { override var isFlipped: Bool { true } }
         let view = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         view.documentView = Page(frame: NSRect(x: 0, y: 0, width: 1000, height: 1000))
@@ -126,8 +126,8 @@ struct MouseTests {
         window.isReleasedWhenClosed = false
         window.contentView = view
         view.contentView.scroll(to: NSPoint(x: 500, y: 500))
-        let fingersDownAndRight = try #require(MousePoster.event(for: .scroll(x: 30, y: 40)))
-        let event = try #require(NSEvent(cgEvent: fingersDownAndRight))
+        let downAndRight = try #require(MousePoster.event(for: .scroll(x: 30, y: 40)))
+        let event = try #require(NSEvent(cgEvent: downAndRight))
         #expect(event.scrollingDeltaY > 0 && event.scrollingDeltaX > 0)
         view.scrollWheel(with: event)
         for _ in 0..<200 where view.contentView.bounds.origin.y == 500 {

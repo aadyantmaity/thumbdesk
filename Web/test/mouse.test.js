@@ -86,14 +86,14 @@ test("a drag holds the button, says it is still there, and lets go once", (t) =>
   ]);
 });
 
-test("the page follows the fingers, unless natural scrolling is off", (t) => {
+test("the scroll direction can be reversed", (t) => {
   const { mouse, on, sent, frame } = setUp(t);
   on.scroll({ x: 4, y: 10 });
   frame();
-  mouse.isNatural = false;
+  mouse.isScrollReversed = true;
   on.scroll({ x: 4, y: 10 });
   frame();
-  assert.deepEqual(sent, [{ t: "scroll", x: 0.01, y: 0.05 }, { t: "scroll", x: -0.01, y: -0.05 }]);
+  assert.deepEqual(sent, [{ t: "scroll", x: -0.01, y: -0.05 }, { t: "scroll", x: 0.01, y: 0.05 }]);
 });
 
 test("scrolling goes to what is under the fingers, and slows down after a throw", (t) => {
@@ -101,7 +101,7 @@ test("scrolling goes to what is under the fingers, and slows down after a throw"
   on.scrollStart({ point });
   on.scroll({ x: 0, y: -10 });
   frame();
-  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: -0.05 }]);
+  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: 0.05 }]);
   on.fling({ x: 0, y: -1 });
   for (let i = 0; i < 200; i++) frame();
   const thrown = sent.slice(2);

@@ -103,11 +103,11 @@ function showHint(text) {
   hintTimer = setTimeout(() => (hint.hidden = true), 5000);
 }
 
-const natural = document.querySelector("#natural");
-natural.checked = mouse.isNatural = savedSwitch("natural");
-natural.onchange = () => {
-  mouse.isNatural = natural.checked;
-  saveSwitch("natural", natural.checked);
+const reverse = document.querySelector("#reverse");
+reverse.checked = mouse.isScrollReversed = savedSwitch("reverse", false);
+reverse.onchange = () => {
+  mouse.isScrollReversed = reverse.checked;
+  saveSwitch("reverse", reverse.checked);
 };
 
 const modeButtons = document.querySelectorAll("#modes button");

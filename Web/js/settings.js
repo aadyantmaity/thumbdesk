@@ -37,12 +37,13 @@ export function saveView({ zoom, x, y }) {
   }
 }
 
-/** Switches are on until somebody turns them off. */
-export function savedSwitch(name) {
+/** What somebody chose for a switch, or how it starts. */
+export function savedSwitch(name, start = true) {
   try {
-    return localStorage.getItem(`thumbdesk.${name}`) !== "off";
+    const saved = localStorage.getItem(`thumbdesk.${name}`);
+    return saved ? saved === "on" : start;
   } catch {
-    return true;
+    return start;
   }
 }
 
