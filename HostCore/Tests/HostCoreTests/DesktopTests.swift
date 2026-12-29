@@ -34,6 +34,17 @@ struct DesktopTests {
         reporter.report()
         await wait(for: 5)
         #expect(sent.count == 5 && sent[3]["volume"] == nil && sent[4]["id"] as? Int == 3)
+
+        // Nothing changed, one is unplugged, another is chosen.
+        reporter.reportDisplays()
+        #expect(sent.count == 5)
+        displays.connected = [1, 2]
+        for _ in 0..<2 { reporter.reportDisplays() }
+        #expect(sent.count == 6 && sent[5]["t"] as? String == "displays")
+        #expect((sent[5]["displays"] as? [[String: Any]])?.count == 2)
+        #expect(displays.choice.choose(2))
+        reporter.reportDisplays()
+        #expect(sent.count == 7 && sent[6]["display"] as? Int == 2)
     }
 
     @Test func thisMacsMenuCanBeRead() throws {

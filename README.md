@@ -42,6 +42,7 @@ Your whole iPhone screen works like a trackpad. That is **Trackpad** mode, and i
 
 - **Dragging** has to be one quick move. If you wait after the first tap, it only clicks.
 - **To type,** click where the text should go, then tap the keyboard button. ⌘ ⌥ ⌃ ⇧ and the arrow keys are above the keyboard. Hold the iPhone upright.
+- **With two or more displays,** you see one at a time. A button between ••• and the keyboard button goes to the next one.
 - **The ••• menu** switches apps and displays, and has volume, zoom out, lock, sleep and settings.
 
 You can see this again in Thumbdesk: click its icon on your Mac, then **How to Use…**. On your iPhone, it is in Settings.

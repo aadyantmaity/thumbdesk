@@ -3,10 +3,13 @@ export class Menu {
   isAllowed = false;
   #icons = new Map();
   #hasAsked = false;
+  #displays = [];
+  #display;
 
-  /** `onSwitch` is told when something else comes to the front. */
-  constructor({ menu, opener, send, onBlocked, onSwitch }) {
-    Object.assign(this, { menu, opener, send, onBlocked, onSwitch });
+  /** `onSwitch` is told when something else comes to the front, and `onDisplay` the name of the next display. */
+  constructor({ menu, opener, nextDisplay, send, onBlocked, onSwitch, onDisplay }) {
+    Object.assign(this, { menu, opener, nextDisplay, send, onBlocked, onSwitch, onDisplay });
+    nextDisplay.onclick = () => this.#goToNextDisplay();
     const find = (selector) => menu.querySelector(selector);
     this.main = find("#menu-main");
     this.settings = find("#settings");
@@ -43,6 +46,8 @@ export class Menu {
       this.#showDisplays(message.displays ?? [], message.display);
       this.volume.hidden = typeof message.volume !== "number";
       if (!this.volume.hidden) this.#showVolume(message.volume);
+    } else if (message.t === "displays") {
+      this.#showDisplays(message.displays, message.display);
     } else if (message.t === "icon") {
       this.#icons.set(message.id, `data:image/png;base64,${message.png}`);
       const image = this.apps.querySelector(`[data-app="${Number(message.id)}"] img`);
@@ -69,6 +74,7 @@ export class Menu {
     this.isAllowed = false;
     this.#hasAsked = false;
     this.#icons.clear();
+    this.#showDisplays([]);
   }
 
   #setOpen(isOpen) {
@@ -102,9 +108,21 @@ export class Menu {
     this.onSwitch();
   }
 
+  /** The Mac answers with the display it really shows. Quick taps go on from the one asked for last. */
+  #goToNextDisplay() {
+    const place = this.#displays.findIndex(({ id }) => id === this.#display);
+    const next = this.#displays[(place + 1) % this.#displays.length];
+    this.#display = next.id;
+    this.send({ t: "display", id: next.id });
+    this.close();
+    this.onDisplay(next.name);
+  }
+
   /** With one display there is nothing to choose. */
   #showDisplays(displays, current) {
-    this.displays.hidden = displays.length < 2;
+    this.#displays = displays;
+    this.#display = current;
+    this.displays.hidden = this.nextDisplay.hidden = displays.length < 2;
     const buttons = displays.map(({ id, name }) => {
       const button = document.createElement("button");
       button.type = "button";

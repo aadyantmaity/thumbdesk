@@ -89,6 +89,8 @@ function showTyping(message) {
 const menu = new Menu({
   menu: document.querySelector("#menu"),
   opener: document.querySelector("#more"),
+  nextDisplay: document.querySelector("#next-display"),
+  onDisplay: (name) => showHint(name, 1500),
   send: (message) => connection?.send(message),
   onBlocked: explainPermission,
   // The other app can be anywhere on the screen.
@@ -117,11 +119,11 @@ let test;
 let phone = savedPhone.read();
 
 let hintTimer;
-function showHint(text) {
+function showHint(text, time = 5000) {
   hint.textContent = text;
   hint.hidden = false;
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => (hint.hidden = true), 5000);
+  hintTimer = setTimeout(() => (hint.hidden = true), time);
 }
 
 const reverse = document.querySelector("#reverse");

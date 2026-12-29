@@ -331,6 +331,7 @@ public final class PhoneHost {
             guard capturer.show(display: id) else { return }
             // Otherwise the phone would not see the pointer at all.
             if controlPermission.isAllowed { mouse.handle(.moveTo(CGPoint(x: 0.5, y: 0.5))) }
+            menu?.reportDisplays()
         case .mac(let action):
             guard isPhoneConnected, controlPermission.isAllowed else { return }
             run(action)
@@ -436,6 +437,7 @@ public final class PhoneHost {
         var secondsWithoutScreen = 0
         while session === self.session {
             updateControl(of: session)
+            menu?.reportDisplays()
             guard !capturer.state.isMissingAccess else { return disconnect(.permission) }
             // The screen needs a moment to turn on for a phone that just connected.
             secondsWithoutScreen = capturer.state == .paused ? secondsWithoutScreen + 1 : 0
