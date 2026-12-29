@@ -1,5 +1,14 @@
 import Foundation
 
+/// Where the app was opened from.
+public enum AppPlace {
+    /// On the downloaded disk, or in the hidden folder where macOS runs a download that was not
+    /// moved yet. From there, permissions and opening at login would not last.
+    public static func isTemporary(_ path: String) -> Bool {
+        path.hasPrefix("/Volumes/Thumbdesk") || path.contains("/AppTranslocation/")
+    }
+}
+
 /// The steps of the welcome window, in order.
 public enum WelcomeStep: Int, CaseIterable, Sendable {
     case screen, control, login, connect

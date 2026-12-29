@@ -10,6 +10,14 @@ import Testing
         return defaults
     }
 
+    @Test func noticesThatItWasNotMovedYet() {
+        #expect(AppPlace.isTemporary("/Volumes/Thumbdesk/Thumbdesk.app"))
+        #expect(AppPlace.isTemporary("/Volumes/Thumbdesk 1/Thumbdesk.app"))
+        #expect(AppPlace.isTemporary("/private/var/folders/x/AppTranslocation/1-2/d/Thumbdesk.app"))
+        #expect(!AppPlace.isTemporary("/Applications/Thumbdesk.app"))
+        #expect(!AppPlace.isTemporary("/Volumes/Big Disk/Applications/Thumbdesk.app"))
+    }
+
     @Test func goesOnWhereThePersonWas() {
         #expect(WelcomeStep.first(canSeeScreen: false, canControl: false) == .screen)
         #expect(WelcomeStep.first(canSeeScreen: false, canControl: true) == .screen)

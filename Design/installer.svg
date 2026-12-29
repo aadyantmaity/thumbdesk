@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 380">
+  <rect width="600" height="380" fill="#e9eefb"/>
+  <text x="300" y="62" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="22" font-weight="600" fill="#1c2550">Drag Thumbdesk into Applications</text>
+  <path d="M258 196 H334 M312 172 L338 196 L312 220" fill="none" stroke="#3b78ff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

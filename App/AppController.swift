@@ -39,6 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !AppPlace.isTemporary(Bundle.main.bundlePath) else { return askToMove() }
         capturer.refreshPermission()
         if let web = Bundle.main.url(forResource: "Web", withExtension: nil) {
             Task { await host.start(webDirectory: web) }
@@ -49,6 +50,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
             showPermissionWindow()
         }
+    }
+
+    private func askToMove() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Move Thumbdesk to Applications first"
+        alert.informativeText = "Drag Thumbdesk into your Applications folder, then open it from there."
+        alert.addButton(withTitle: "Quit")
+        alert.runModal()
+        NSApplication.shared.terminate(nil)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
