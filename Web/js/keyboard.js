@@ -24,8 +24,10 @@ export class Keyboard {
   #field;
   #repeat;
 
-  constructor({ field, keys, send, onBlocked, onChange }) {
-    Object.assign(this, { field, keys, send, onBlocked, onChange });
+  /** `sideways` matches while the iPhone is on its side, where its keyboard would cover the whole picture. */
+  constructor({ field, keys, sideways, send, onBlocked, onSideways, onChange }) {
+    Object.assign(this, { field, keys, sideways, send, onBlocked, onSideways, onChange });
+    sideways?.addEventListener("change", () => sideways.matches && this.close());
     this.modifiers = new Modifiers(() => this.#showModifiers());
     this.reset();
     field.addEventListener("input", (event) => {
@@ -50,6 +52,7 @@ export class Keyboard {
   open() {
     if (this.isPaused) return;
     if (!this.isAllowed) return this.onBlocked();
+    if (this.sideways?.matches) return this.onSideways();
     const isOn = this.correctsText;
     this.field.setAttribute("autocorrect", isOn ? "on" : "off");
     this.field.setAttribute("autocapitalize", isOn ? "sentences" : "none");

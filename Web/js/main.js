@@ -41,11 +41,16 @@ const mouse = new Mouse({
   onPress: () => keyboard.reset(),
 });
 const bar = document.querySelector("#bar");
+/** An iPhone on its side. An iPad has room for its keyboard. */
+const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
+const TURN = "Turn your iPhone upright to type.";
 const keyboard = new Keyboard({
   field: document.querySelector("#field"),
   keys: document.querySelector("#keys"),
+  sideways,
   send: (message) => connection?.send(message),
   onBlocked: explainPermission,
+  onSideways: () => showHint(TURN),
   onChange(isOpen) {
     document.documentElement.classList.toggle("typing", isOpen);
     typedField = undefined;
@@ -56,6 +61,9 @@ const keyboard = new Keyboard({
   },
 });
 document.querySelector("#type").onclick = () => keyboard.open();
+sideways.addEventListener("change", () => {
+  if (!sideways.matches && hint.textContent === TURN) hint.hidden = true;
+});
 /** The number of the Mac's text field that the view went to. */
 let typedField;
 const follow = document.querySelector("#follow");

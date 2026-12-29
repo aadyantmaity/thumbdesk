@@ -65,7 +65,21 @@ function setUp() {
   });
   const keys = { hidden: true, querySelectorAll: () => [] };
   const sent = [];
-  const keyboard = new Keyboard({ field, keys, send: (message) => sent.push(message), onBlocked() {}, onChange() {} });
+  const sideways = Object.assign(new EventTarget(), { matches: false });
+  const turn = (isSideways) => {
+    sideways.matches = isSideways;
+    sideways.dispatchEvent(new Event("change"));
+  };
+  const told = [];
+  const keyboard = new Keyboard({
+    field,
+    keys,
+    sideways,
+    send: (message) => sent.push(message),
+    onBlocked: () => told.push("blocked"),
+    onSideways: () => told.push("sideways"),
+    onChange() {},
+  });
   keyboard.handle({ t: "control", allowed: true });
   keyboard.open();
   sent.length = 0;
@@ -74,8 +88,22 @@ function setUp() {
     field.dispatchEvent(new Event("input"));
   };
   const type = (text) => change((value) => value + text);
-  return { field, keyboard, sent, change, type };
+  return { field, keyboard, sent, change, type, turn, told };
 }
+
+test("typing is for an upright iPhone: turning it closes the keyboard", () => {
+  const { keyboard, sent, turn, told } = setUp();
+  turn(true);
+  assert.equal(keyboard.isOpen, false);
+  assert.deepEqual(sent, [{ t: "typing", on: false }]);
+  keyboard.open();
+  assert.equal(keyboard.isOpen, false);
+  assert.deepEqual(told, ["sideways"]);
+  turn(false);
+  assert.equal(keyboard.isOpen, false, "Safari needs a new touch");
+  keyboard.open();
+  assert.equal(keyboard.isOpen, true);
+});
 
 test("typing, autocorrect and deleting reach the Mac", () => {
   const { sent, type, change } = setUp();
