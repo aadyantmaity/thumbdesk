@@ -8,6 +8,7 @@ struct WelcomeView: View {
     @Bindable var login: LoginItem
     let finish: () -> Void
     let setUpTailscale: () -> Void
+    let showGuide: () -> Void
     let close: () -> Void
     @State var step: WelcomeStep
     @State private var hasAsked = false
@@ -166,7 +167,7 @@ struct WelcomeView: View {
 
     @ViewBuilder private var connectButtons: some View {
         if host.isPhoneConnected {
-            Button("Done", action: close).keyboardShortcut(.defaultAction)
+            Button("Continue", action: showGuide).keyboardShortcut(.defaultAction)
         } else {
             Button("Later", action: close)
         }

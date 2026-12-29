@@ -1,5 +1,6 @@
 import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedPhone } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
+import { Guide } from "./guide.js";
 import { Keeper } from "./keeper.js";
 import { Keyboard } from "./keyboard.js";
 import { Menu } from "./menu.js";
@@ -129,6 +130,16 @@ reverse.onchange = () => {
   saveSwitch("reverse", reverse.checked);
 };
 
+const guide = new Guide({ guide: document.querySelector("#guide"), behind: document.querySelector("#app") });
+/** For someone new: once there is a picture, and their fingers do something. */
+function offerGuide() {
+  if (hasPicture && notice.hidden && mouse.isAllowed && !keyboard.isOpen) guide.offer(mouse.mode);
+}
+document.querySelector("#how-to").onclick = () => {
+  menu.close();
+  guide.open(mouse.mode);
+};
+
 const modeButtons = document.querySelectorAll("#modes button");
 function setMode(mode) {
   endGesture();
@@ -139,6 +150,7 @@ for (const button of modeButtons) {
   button.onclick = () => {
     setMode(button.dataset.mode);
     saveMode(button.dataset.mode);
+    guide.offer(button.dataset.mode);
   };
 }
 setMode(savedMode());
@@ -275,6 +287,7 @@ function start() {
       menu.handle(message);
       showTyping(message);
       handleStatus(message);
+      offerGuide();
       test?.handle(message);
     },
     onEnd: fail,
@@ -351,6 +364,7 @@ video.addEventListener("playing", () => {
   panel.use({ pc: connection.pc, test });
   bar.hidden = false;
   screen.refresh();
+  offerGuide();
 });
 followKeyboard(document.documentElement);
 

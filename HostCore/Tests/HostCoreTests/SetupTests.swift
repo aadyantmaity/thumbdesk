@@ -35,6 +35,13 @@ extension UserDefaults {
         #expect(!record.isNeeded(phones: phones))
     }
 
+    @Test func showsTheGuideOnce() throws {
+        let defaults = try empty()
+        #expect(!WelcomeRecord(defaults: defaults).hasSeenGuide)
+        WelcomeRecord(defaults: defaults).sawGuide()
+        #expect(WelcomeRecord(defaults: defaults).hasSeenGuide)
+    }
+
     @Test func neverWelcomesSomeoneWhoHasAPhone() throws {
         let record = WelcomeRecord(defaults: try empty())
         let phones = PhoneList(store: PhoneStore(load: { nil }, save: { _ in }))

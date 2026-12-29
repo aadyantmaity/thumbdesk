@@ -25,15 +25,19 @@ public enum TailscaleStep: Int, CaseIterable, Sendable {
     case mac, phone, signIn, connect
 }
 
-/// Remembers whether someone went through the welcome window.
+/// Remembers whether someone went through the welcome window, and saw how to use Thumbdesk.
 @MainActor
 public struct WelcomeRecord {
     private static let key = "hasFinishedWelcome"
+    private static let guideKey = "hasSeenGuide"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     public func finish() { defaults.set(true, forKey: Self.key) }
+
+    public var hasSeenGuide: Bool { defaults.bool(forKey: Self.guideKey) }
+    public func sawGuide() { defaults.set(true, forKey: Self.guideKey) }
 
     public func isNeeded(phones: PhoneList) -> Bool {
         // Someone with a phone knows Thumbdesk, also if all phones are removed later.

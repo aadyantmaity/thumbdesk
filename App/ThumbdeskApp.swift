@@ -43,6 +43,7 @@ private struct MenuContent: View {
         }
         Button("Set Up Tailscale…") { controller.showTailscaleWindow() }
         Button("Show Screen Preview") { controller.showPreviewWindow() }
+        Button("How to Use…") { controller.showGuideWindow() }
         Button("Settings…") { controller.showSettingsWindow() }
             .keyboardShortcut(",")
         Divider()

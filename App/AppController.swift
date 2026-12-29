@@ -16,6 +16,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var controlWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private var tailscaleWindow: NSWindow?
+    private var guideWindow: NSWindow?
     private let welcome = WelcomeRecord()
     /// Shows the welcome window again, for testing.
     private static let welcomeArgument = "--welcome"
@@ -132,6 +133,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         self?.welcomeWindow?.close()
                         self?.showTailscaleWindow()
                     },
+                    showGuide: { [weak self] in
+                        self?.welcomeWindow?.close()
+                        self?.showGuideWindow()
+                    },
                     close: { [weak self] in self?.welcomeWindow?.close() },
                     step: CommandLine.arguments.contains(Self.welcomeArgument) ? .screen : first))
         }
@@ -145,10 +150,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             tailscaleWindow = makeWindow(
                 title: "Set Up Tailscale", style: [.titled, .closable],
                 content: TailscaleView(
-                    host: host, awake: host.keepAwake,
+                    host: host, awake: host.keepAwake, isNew: !welcome.hasSeenGuide,
+                    showGuide: { [weak self] in
+                        self?.tailscaleWindow?.close()
+                        self?.showGuideWindow()
+                    },
                     close: { [weak self] in self?.tailscaleWindow?.close() }))
         }
         bringToFront(tailscaleWindow)
+    }
+
+    func showGuideWindow() {
+        welcome.sawGuide()
+        if guideWindow == nil {
+            guideWindow = makeWindow(
+                title: "How to Use Thumbdesk", style: [.titled, .closable],
+                content: GuideView(close: { [weak self] in self?.guideWindow?.close() }))
+        }
+        bringToFront(guideWindow)
     }
 
     func showControlWindow() {
@@ -229,6 +248,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if window === tailscaleWindow {
             host.stopPairing()
             tailscaleWindow = nil
+        } else if window === guideWindow {
+            guideWindow = nil
         } else if window === settingsWindow {
             settingsWindow = nil
         } else if window === controlWindow {

@@ -2,7 +2,7 @@
 
 # Thumbdesk
 
-See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app, and the iPhone side runs in Safari, so there is nothing to install there.
+See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app, and the iPhone side runs in Safari, so there is no Thumbdesk app to install there.
 
 **[Download Thumbdesk for Mac](https://github.com/aadyantmaity/thumbdesk/releases/latest)** · [Website](https://aadyantmaity.github.io/thumbdesk/)
 
@@ -24,20 +24,25 @@ You need a Mac with macOS 14 or later and an iPhone. So far, Thumbdesk is only t
 
 Updating from 0.3? You have to add your iPhone once more, because connecting got safer.
 
-## Controls
+## How to use it
 
-| On your iPhone | On your Mac |
-| --- | --- |
-| Move one finger | Moves the pointer |
-| Tap | Clicks. Tap twice for a double-click |
-| Hold | Right-clicks |
-| Tap, then hold and move | Drags |
-| Move two fingers | Scrolls |
-| Pinch | Zooms the picture on your iPhone |
-| Keyboard button | Types, with ⌘ ⌥ ⌃ ⇧ and arrow keys. Hold the iPhone upright |
-| ••• | Switches apps, volume, displays, sleep and settings |
+Your whole iPhone screen works like a trackpad. That is **Trackpad** mode, and it is on from the start. In **Direct** mode, you tap things right where you see them. To switch, tap ••• on your iPhone, then **Settings**.
 
-In Settings on the iPhone, **Direct** mode clicks where you tap instead of moving a pointer.
+| On your iPhone | Trackpad mode | Direct mode |
+| --- | --- | --- |
+| Slide one finger | Moves the pointer | Moves the zoomed picture |
+| Tap | Clicks where the pointer is | Clicks under your finger |
+| Double-tap | Double-clicks | Double-clicks |
+| Hold | Right-clicks | Right-clicks |
+| Double-tap, but keep your finger down the second time, then slide | Drags | Drags |
+| Slide two fingers | Scrolls | Scrolls |
+| Pinch | Zooms the picture on your iPhone | Zooms the picture on your iPhone |
+
+- **Dragging** has to be one quick move. If you wait after the first tap, it only clicks.
+- **To type,** click where the text should go, then tap the keyboard button. ⌘ ⌥ ⌃ ⇧ and the arrow keys are above the keyboard. Hold the iPhone upright.
+- **The ••• menu** switches apps and displays, and has volume, zoom out, lock, sleep and settings.
+
+You can see this again in Thumbdesk: click its icon on your Mac, then **How to Use…**. On your iPhone, it is in Settings.
 
 ## Known limits
 

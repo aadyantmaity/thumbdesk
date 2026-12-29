@@ -6,6 +6,9 @@ import SwiftUI
 struct TailscaleView: View {
     let host: PhoneHost
     @Bindable var awake: KeepAwake
+    /// Has not seen how to use Thumbdesk yet.
+    let isNew: Bool
+    let showGuide: () -> Void
     let close: () -> Void
     @State var step = TailscaleStep.mac
 
@@ -28,7 +31,11 @@ struct TailscaleView: View {
             case .phone, .signIn: next
             case .connect:
                 if host.isConnectedThroughTailscale {
-                    Button("Done", action: close).keyboardShortcut(.defaultAction)
+                    if isNew {
+                        Button("Continue", action: showGuide).keyboardShortcut(.defaultAction)
+                    } else {
+                        Button("Done", action: close).keyboardShortcut(.defaultAction)
+                    }
                 } else {
                     Button("Later", action: close)
                 }

@@ -59,6 +59,7 @@
             <button type="button" data-mode="trackpad" aria-pressed="true">Trackpad</button>
             <button type="button" data-mode="direct" aria-pressed="false">Direct</button>
           </div>
+          <button id="how-to" type="button">How to Use</button>
           <h3>When the internet is slow</h3>
           <div id="qualities" class="pair" role="group" aria-label="When the internet is slow">
             <button type="button" data-quality="auto" aria-pressed="true">Auto</button>
@@ -85,6 +86,27 @@
         <button id="more" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg></button>
         <button id="type" type="button" aria-label="Keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5.500" width="20" height="13" rx="2.500"/><path d="M6 9.700h.01M10 9.700h.01M14 9.700h.01M18 9.700h.01M8 14.500h8"/></svg></button>
       </div>
+    </div>
+    <div id="guide" role="dialog" aria-modal="true" aria-label="How to use" tabindex="-1" hidden>
+      <h2 data-guide="trackpad">Your whole screen is a trackpad</h2>
+      <h2 data-guide="direct">Tap right where you want to click</h2>
+      <dl data-guide="trackpad">
+        <div><dt>Slide</dt><dd>Moves the pointer</dd></div>
+        <div><dt>Tap</dt><dd>Clicks where the pointer is</dd></div>
+        <div><dt>Hold</dt><dd>Right-clicks</dd></div>
+        <div><dt>Double-tap, keep holding, slide</dt><dd>Drags. Do it in one quick move</dd></div>
+        <div><dt>Two fingers</dt><dd>Scroll, or pinch to zoom</dd></div>
+      </dl>
+      <dl data-guide="direct">
+        <div><dt>Tap</dt><dd>Clicks under your finger</dd></div>
+        <div><dt>Hold</dt><dd>Right-clicks there</dd></div>
+        <div><dt>Double-tap, keep holding, slide</dt><dd>Drags. Do it in one quick move</dd></div>
+        <div><dt>One finger</dt><dd>Moves the zoomed picture</dd></div>
+        <div><dt>Two fingers</dt><dd>Scroll, or pinch to zoom</dd></div>
+      </dl>
+      <button id="guide-close" type="button">Got It</button>
+      <p data-guide="trackpad">Rather tap things directly? Tap •••, then Settings, then Direct.</p>
+      <p data-guide="direct">Small buttons are easier to hit when you zoom in.</p>
     </div>
     <div id="notice" role="status">
       <p id="message">Connecting to your Mac…</p>

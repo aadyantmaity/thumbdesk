@@ -474,6 +474,81 @@ body {
   white-space: pre-line;
 }
 
+#menu #how-to {
+  margin-top: 8px;
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #3a3a3c;
+  font-size: 15px;
+}
+
+/* Over everything, the first time. */
+#guide {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(24px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  background: rgb(0 0 0 / 96%);
+  outline: none;
+}
+
+/* In the middle if there is room. Centering would cut off the top if there is not. */
+#guide::before,
+#guide::after {
+  content: "";
+  margin: auto;
+}
+
+#guide > * {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  text-wrap: balance;
+}
+
+#guide h2 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+#guide dl {
+  display: grid;
+  gap: 14px;
+}
+
+#guide dt {
+  font-weight: 600;
+}
+
+#guide dd {
+  margin: 0;
+  color: #c7c7cc;
+}
+
+#guide button {
+  min-height: 50px;
+  border: 0;
+  border-radius: 25px;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-weight: 600;
+}
+
+#guide p {
+  color: #c7c7cc;
+  font-size: 15px;
+  text-align: center;
+}
+
 /* Sideways: the buttons and the menu go beside the picture, where there is room to spare. */
 @media (orientation: landscape) {
   #app {
@@ -489,6 +564,19 @@ body {
   #bar {
     flex-direction: column;
     padding: 8px 0;
+  }
+
+  #guide {
+    gap: 14px;
+  }
+
+  #guide > * {
+    max-width: 600px;
+  }
+
+  #guide dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 24px;
   }
 
   #menu {
