@@ -21,6 +21,7 @@ Thumbdesk shows these steps too: click its icon, then **Set Up Tailscale…**
 
 - **Tailscale is off on the iPhone.** An iPhone uses one VPN at a time, so another VPN turns Tailscale off.
 - **The Mac is asleep.** The iPhone cannot wake it.
+- **Thumbdesk says that Tailscale is off, but it is on.** Thumbdesk recognizes Tailscale by its IPv6 address, so IPv6 must not be turned off in your Tailscale network.
 - **It asks for a code.** A private tab forgets it. The Wi-Fi address also needs its own code once.
 
 Do not turn on Tailscale Funnel for Thumbdesk. It would open the page to the whole internet.
