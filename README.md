@@ -37,6 +37,8 @@ Your whole iPhone screen works like a trackpad. That is **Trackpad** mode, and i
 | Double-tap, but keep your finger down the second time, then slide | Drags | Drags |
 | Slide two fingers | Scrolls | Scrolls |
 | Pinch | Zooms the picture on your iPhone | Zooms the picture on your iPhone |
+| Swipe left or right with three fingers | Switches desktops | Switches desktops |
+| Swipe up with three fingers | Opens Mission Control | Opens Mission Control |
 
 - **Dragging** has to be one quick move. If you wait after the first tap, it only clicks.
 - **To type,** click where the text should go, then tap the keyboard button. ⌘ ⌥ ⌃ ⇧ and the arrow keys are above the keyboard. Hold the iPhone upright.

@@ -144,3 +144,27 @@ test("the view follows the cursor only when it nears the edge", () => {
   const moved = reveal(view, { x: 0.7, y: 0.5 }, stage, 1.5);
   assert.ok(Math.abs(toStage({ x: 0.7, y: 0.5 }, moved, stage, 1.5).x - 340) < 1e-6);
 });
+
+test("a swipe shows the next desktop, like on a Mac's trackpad", (t) => {
+  const { on, mouse, sent, blocked } = setUp(t);
+  mouse.mode = "trackpad";
+  for (const way of ["left", "right", "up"]) on.swipe({ way, point });
+  assert.deepEqual(sent, [
+    { t: "key", key: "right", mods: ["ctrl"] },
+    { t: "key", key: "left", mods: ["ctrl"] },
+    { t: "mac", do: "mission-control" },
+  ]);
+  mouse.handle({ t: "control", allowed: false });
+  on.swipe({ way: "left", point });
+  assert.equal(sent.length, 3);
+  assert.equal(blocked(), 1);
+});
+
+test("direct: a swipe first puts the cursor on the display that is shown", (t) => {
+  const { on, sent } = setUp(t);
+  on.swipe({ way: "left", point });
+  assert.deepEqual(sent, [
+    { t: "to", x: 0.5, y: 0.25 },
+    { t: "key", key: "right", mods: ["ctrl"] },
+  ]);
+});

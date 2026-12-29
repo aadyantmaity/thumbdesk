@@ -38,7 +38,7 @@ struct GuideView: View {
 }
 
 enum GuideSlide: Int, CaseIterable {
-    case move, click, drag, scroll, type, direct
+    case move, click, drag, scroll, desktops, type, direct
 
     var title: String {
         switch self {
@@ -46,6 +46,7 @@ enum GuideSlide: Int, CaseIterable {
         case .click: "Tap to click, hold to right\u{2011}click"
         case .drag: "Drag: double-tap and keep holding"
         case .scroll: "Two fingers to scroll and zoom"
+        case .desktops: "Three fingers to switch desktops"
         case .type: "Type with the iPhone keyboard"
         case .direct: "Prefer to tap things directly?"
         }
@@ -61,6 +62,8 @@ enum GuideSlide: Int, CaseIterable {
             ["Double-tap, but keep your finger down the second time. Then slide."]
         case .scroll:
             ["Slide two fingers to scroll on the Mac.", "Pinch to zoom the picture on your iPhone, for small text and buttons."]
+        case .desktops:
+            ["Swipe left or right with three fingers to go to the next or previous desktop.", "Swipe up to open Mission Control."]
         case .type:
             ["Click where the text should go. Then tap the keyboard button at the bottom right.",
              "⌘ ⌥ ⌃ ⇧ and the arrow keys are above the keyboard. Tap ⌘, then C, to copy."]
@@ -76,6 +79,7 @@ enum GuideSlide: Int, CaseIterable {
         case .click: "Can’t find the pointer? Slide a little and it moves."
         case .drag: "Do it in one quick move. If you wait after the first tap, it only clicks."
         case .scroll: "**Zoom Out** is in the ••• menu."
+        case .desktops: "It works like the trackpad on a MacBook."
         case .type: "Hold your iPhone upright to type."
         case .direct: "You can see this again: click the Thumbdesk icon, then How to Use."
         }
@@ -84,7 +88,7 @@ enum GuideSlide: Int, CaseIterable {
     /// How long the picture takes before it starts again.
     var seconds: Double {
         switch self {
-        case .move, .direct: 4
+        case .move, .desktops, .direct: 4
         case .drag: 4.6
         case .click, .type: 5
         case .scroll: 6
@@ -96,6 +100,7 @@ enum GuideSlide: Int, CaseIterable {
         switch self {
         case .move: 0.6
         case .scroll: 0.35
+        case .desktops: 0.4
         case .click: 0.7
         case .drag, .type, .direct: 0.66
         }
@@ -146,6 +151,11 @@ enum GuideSlide: Int, CaseIterable {
                 scene.content = .page(scrolled: 1 - part(0.92, 1))
                 scene.zoom = 1 + 0.7 * done * (1 - part(0.92, 1))
             }
+        case .desktops:
+            let done = smooth(0.2, 0.5)
+            scene.pointer = CGPoint(x: 100, y: 150)
+            scene.fingers = [(62, 272), (94, 262), (126, 270)].map { finger(0.12, 0.52, $0.0 + 30 - 60 * done, $0.1) }
+            scene.content = .desktops(moved: smooth(0.3, 0.55) - smooth(0.92, 1))
         case .type:
             scene.fingers = [finger(0.12, 0.18, 176, 326)]
             scene.pointer = CGPoint(x: 120, y: 128)
@@ -174,6 +184,8 @@ struct GuideScene {
         case button(isPressed: Bool)
         case page(scrolled: Double)
         case note(String)
+        /// 0 is the first desktop, 1 is the second.
+        case desktops(moved: Double)
     }
 
     var fingers: [Finger] = []
@@ -263,6 +275,22 @@ struct GuideDrawing: View {
                         with: .color(line % 4 == 0 ? Self.blue.opacity(0.6) : Color(white: 0.8)))
                 }
             }
+        case .desktops(let moved):
+            context.drawLayer { desktops in
+                desktops.translateBy(x: -184 * moved, y: 0)
+                drawFile(desktops)
+                desktops.fill(
+                    Self.box(192, 64, 184, 118, 0),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(red: 0.16, green: 0.55, blue: 0.5), Color(red: 0.75, green: 0.87, blue: 0.6)]),
+                        startPoint: CGPoint(x: 192, y: 64), endPoint: CGPoint(x: 350, y: 182)))
+                desktops.fill(Self.box(222, 88, 120, 72, 5), with: .color(.white))
+                for line in 0..<4 {
+                    desktops.fill(
+                        Self.box(232, 100 + Double(line) * 13, [92, 74, 98, 50][line], 5, 2), with: .color(Color(white: 0.8)))
+                }
+            }
+            context.fill(Self.box(8, 64, 184, 7, 0), with: .color(.black.opacity(0.4)))
         case .note(let text):
             context.fill(Self.box(24, 84, 152, 80, 4), with: .color(.white))
             context.draw(

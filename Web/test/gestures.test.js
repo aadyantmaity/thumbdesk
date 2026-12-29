@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { watchGestures } from "../js/gestures.js";
 
-const NAMES = ["touch", "tap", "longPress", "move", "holdStart", "holdMove", "holdEnd", "scrollStart", "scroll", "fling", "zoom"];
+const NAMES = ["touch", "tap", "longPress", "move", "holdStart", "holdMove", "holdEnd", "scrollStart", "scroll", "fling", "zoom", "swipe"];
 
 /** Pretend fingers on a pretend clock. */
 function setUp(t) {
@@ -129,6 +129,50 @@ test("an interrupted touch always ends a drag", (t) => {
     else send(end, 1, 0, 0);
     up(1);
     assert.deepEqual(names(), ["tap", "holdStart", "holdEnd"]);
+    mock.timers.reset();
+  }
+});
+
+/** Three fingers go down one after the other, then move together. */
+function swipe({ down, move, wait }, x, y, pause = 20) {
+  const start = [[100, 200], [160, 190], [220, 200]];
+  start.forEach(([left, top], place) => (down(place + 1, left, top), wait(pause)));
+  for (let step = 1; step <= 10; step++) {
+    start.forEach(([left, top], place) => move(place + 1, left + (x * step) / 10, top + (y * step) / 10));
+    wait(16);
+  }
+}
+
+test("three fingers swipe once, however far they go", (t) => {
+  for (const [x, y, way] of [[-200, 10, "left"], [200, -20, "right"], [10, -200, "up"]]) {
+    const hand = setUp(t);
+    swipe(hand, x, y);
+    for (const finger of [1, 2, 3]) hand.up(finger);
+    assert.deepEqual(hand.names(), ["swipe"]);
+    assert.equal(hand.calls[0][1].way, way);
+    mock.timers.reset();
+  }
+});
+
+test("three fingers down, or barely moving, do nothing", (t) => {
+  const hand = setUp(t);
+  swipe(hand, 0, 200);
+  for (const finger of [1, 2, 3]) hand.up(finger);
+  swipe(hand, 20, 0);
+  assert.deepEqual(hand.names(), []);
+});
+
+test("a third finger that lands late still swipes, but not in the middle of a scroll", (t) => {
+  for (const [pause, last] of [[50, "swipe"], [600, "scroll"]]) {
+    const { down, move, wait, names } = setUp(t);
+    down(1, 100, 200);
+    down(2, 160, 200);
+    move(1, 80, 200);
+    move(2, 140, 200);
+    wait(pause);
+    down(3, 220, 200);
+    for (let step = 1; step <= 10; step++) for (const [id, left] of [[1, 80], [2, 140], [3, 220]]) move(id, left - step * 10, 200);
+    assert.equal(names().at(-1), last);
     mock.timers.reset();
   }
 });

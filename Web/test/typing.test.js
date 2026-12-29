@@ -207,3 +207,14 @@ test("the view zooms to the cursor until text is readable, and never out", () =>
   assert.deepEqual(typingSpot({ editing: false, x: 0.3, y: 0.2, w: 0, h: 0 }), { x: 0.3, y: 0.2 });
   assert.deepEqual(typingSpot({ editing: true, x: 0.2, y: 0.2, w: 0.04, h: 0.02 }), { x: 0.22, y: 0.21000000000000002 });
 });
+
+test("an undo by the iPhone deletes nothing on the Mac", () => {
+  const { field, sent, type } = setUp();
+  type("hello");
+  sent.length = 0;
+  field.value = field.value.slice(0, -5);
+  field.dispatchEvent(Object.assign(new Event("input"), { inputType: "historyUndo" }));
+  assert.deepEqual(sent, []);
+  type("a");
+  assert.deepEqual(sent, [{ t: "edit", delete: 0, s: "a" }]);
+});

@@ -31,6 +31,8 @@ export class Keyboard {
     this.modifiers = new Modifiers(() => this.#showModifiers());
     this.reset();
     field.addEventListener("input", (event) => {
+      // iOS also takes a three-finger swipe as undo. That must not delete anything on the Mac.
+      if (event.inputType?.startsWith("history")) return this.reset();
       // Japanese or Chinese text is not final until it is chosen.
       if (!this.#isComposing && !event.isComposing) this.#sync();
     });

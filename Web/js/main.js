@@ -40,6 +40,7 @@ const mouse = new Mouse({
   onBlocked: explainPermission,
   takeModifiers: () => keyboard.modifiers.take(),
   onPress: () => keyboard.reset(),
+  onSwipe: () => screen.reset(),
 });
 const bar = document.querySelector("#bar");
 /** An iPhone on its side. An iPad has room for its keyboard. */

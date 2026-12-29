@@ -29,9 +29,9 @@ export class Mouse {
   #alive;
 
   /** `screen` has `positionAt`, `sizeOfDisplay`, `move` and `reveal`. `onBlocked` explains why nothing happens.
-   * `takeModifiers` gives held keys such as "cmd". `onPress` is told about every click and drag. */
-  constructor({ send, screen, onBlocked, takeModifiers = () => [], onPress = () => {}, frames = globalThis }) {
-    Object.assign(this, { send, screen, onBlocked, takeModifiers, onPress, frames });
+   * `takeModifiers` gives held keys such as "cmd". `onPress` is told about every click and drag, and `onSwipe` when something else comes to the front. */
+  constructor({ send, screen, onBlocked, takeModifiers = () => [], onPress = () => {}, onSwipe = () => {}, frames = globalThis }) {
+    Object.assign(this, { send, screen, onBlocked, takeModifiers, onPress, onSwipe, frames });
   }
 
   get #isOn() {
@@ -51,6 +51,7 @@ export class Mouse {
       scrollStart: ({ point }) => this.#startScroll(point),
       scroll: (step) => this.#scroll(step),
       fling: (speed) => this.#startFling(speed),
+      swipe: (swipe) => this.#swipe(swipe),
       zoom: (change) => this.isPaused || this.screen.move(change),
     };
   }
@@ -145,6 +146,20 @@ export class Mouse {
     // macOS scrolls whatever is under the cursor.
     const target = this.mode === "direct" && this.screen.positionAt(point);
     if (target) this.#queue({ ...this.#pending, to: target });
+  }
+
+  /** Like on a Mac's trackpad: the desktops follow the fingers, so left shows the next one. */
+  #swipe({ way, point }) {
+    if (this.isPaused) return;
+    if (!this.isAllowed) return this.onBlocked();
+    // With two displays, macOS switches the one with the cursor.
+    const target = this.mode === "direct" && this.screen.positionAt(point);
+    if (target) this.#queue({ ...this.#pending, to: target });
+    this.#flush();
+    if (way === "up") this.send({ t: "mac", do: "mission-control" });
+    else this.send({ t: "key", key: way === "left" ? "right" : "left", mods: ["ctrl"] });
+    this.onPress();
+    this.onSwipe();
   }
 
   #scroll({ x, y }) {

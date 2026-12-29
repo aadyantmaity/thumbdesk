@@ -3,6 +3,7 @@
  *
  * One finger: tap, double-tap, long press, move, or tap and then hold to drag.
  * Two fingers: scroll or zoom, whichever they do first.
+ * Three fingers: one swipe left, right or up.
  *
  * The rules start from Couchpad. See THIRD_PARTY.md.
  */
@@ -15,6 +16,9 @@ const SCROLL_START = 8;
 /** With one finger still, the middle moves at least half as far as the spread, and often as far. */
 const STEADY = 0.7;
 const ZOOM_START = 16;
+/** Fingers never land at once, so the first two can start to scroll before the third is there. */
+const THIRD_FINGER = 250;
+const SWIPE = 36;
 /** A finger that rested before lifting does not throw the page. */
 const FLING_REST = 60;
 
@@ -36,11 +40,11 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  * Calls `on` with: `touch()`, `tap({ point, count })`, `longPress({ point })`,
  * `move({ from, to, time })`, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
  * `scrollStart({ point })`, `scroll({ x, y })`, `fling({ x, y })` in points per millisecond,
- * and `zoom({ from, to, factor })`. Returns a function that ends whatever is going on.
+ * `zoom({ from, to, factor })`, and `swipe({ way, point })` with left, right or up. Returns a function that ends whatever is going on.
  */
 export function watchGestures(target, on) {
   const fingers = new Map();
-  /** none, tap, move, hold, two, scroll, zoom, or over: wait until all fingers are up. */
+  /** none, tap, move, hold, two, scroll, zoom, three, or over: wait until all fingers are up. */
   let mode = "none";
   let start;
   let lastTime = 0;
@@ -50,6 +54,7 @@ export function watchGestures(target, on) {
   let timer;
   let holder;
   let travel;
+  let secondAt = 0;
   let speed;
 
   const place = (event) => {
@@ -84,6 +89,13 @@ export function watchGestures(target, on) {
     if (fingers.size > 1) {
       if (mode === "tap" || mode === "move") {
         mode = "two";
+        secondAt = event.timeStamp;
+        travel = { x: 0, y: 0, spread: 0 };
+      } else if (
+        fingers.size === 3 &&
+        (mode === "two" || (["scroll", "zoom"].includes(mode) && event.timeStamp - secondAt < THIRD_FINGER))
+      ) {
+        mode = "three";
         travel = { x: 0, y: 0, spread: 0 };
       }
       lastTap = null;
@@ -132,9 +144,19 @@ export function watchGestures(target, on) {
       on[mode === "move" ? "move" : "holdMove"]({ from: old, to: point, time });
       return;
     }
-    if (mode !== "two" && mode !== "scroll" && mode !== "zoom") return;
+    if (!["two", "scroll", "zoom", "three"].includes(mode)) return;
     const next = summarize(fingers);
     const step = { x: next.middle.x - first.middle.x, y: next.middle.y - first.middle.y };
+    if (mode === "three") {
+      travel.x += step.x;
+      travel.y += step.y;
+      if (Math.hypot(travel.x, travel.y) < SWIPE) return;
+      mode = "over";
+      const isSideways = Math.abs(travel.x) > Math.abs(travel.y);
+      const way = isSideways ? (travel.x < 0 ? "left" : "right") : travel.y < 0 ? "up" : null;
+      if (way) on.swipe({ way, point: next.middle });
+      return;
+    }
     if (mode === "two") {
       travel.x += step.x;
       travel.y += step.y;
