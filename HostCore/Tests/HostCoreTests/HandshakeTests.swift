@@ -124,7 +124,7 @@ private let samePieces = "PERhh-5TmkZvIIgE_JkZ8GblN8zliAw5Zs422zwIV38"
     }
 
     @Test func onlyAllowedNetworksAreAnswered() throws {
-        let place = Place(), defaults = try #require(UserDefaults(suiteName: "networks-\(UUID())"))
+        let place = Place(), defaults = UserDefaults.forTest()
         let access = make(place, defaults)
         #expect(access.addresses() == ["100.64.0.1"] && access.state == .off)
         access.set(true)
@@ -145,7 +145,7 @@ private let samePieces = "PERhh-5TmkZvIIgE_JkZ8GblN8zliAw5Zs422zwIV38"
     }
 
     @Test func onlyOneOfTwoNetworksIsAllowed() throws {
-        let place = Place(), access = make(place, try #require(UserDefaults(suiteName: "networks-\(UUID())")))
+        let place = Place(), access = make(place, UserDefaults.forTest())
         place.interfaces.append(.init(name: "en7", ip: "10.0.0.7"))
         place.networks["en7"] = "office"
         access.set(true)
@@ -155,7 +155,7 @@ private let samePieces = "PERhh-5TmkZvIIgE_JkZ8GblN8zliAw5Zs422zwIV38"
     }
 
     @Test func otherNetworksCanBeForgotten() throws {
-        let place = Place(), access = make(place, try #require(UserDefaults(suiteName: "networks-\(UUID())")))
+        let place = Place(), access = make(place, UserDefaults.forTest())
         access.set(true)
         place.networks = ["en0": "work"]
         access.set(true)
@@ -178,6 +178,6 @@ extension NetworkAccess {
         let networks = Dictionary(interfaces.map { ($0.name, $0.name) }) { first, _ in first }
         return NetworkAccess(
             system: NetworkSystem(interfaces: { interfaces }, networks: { networks }),
-            defaults: UserDefaults(suiteName: "networks-\(UUID())")!)
+            defaults: .forTest())
     }
 }

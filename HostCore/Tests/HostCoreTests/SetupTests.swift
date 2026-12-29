@@ -2,13 +2,15 @@ import Foundation
 import Testing
 @testable import HostCore
 
-@MainActor struct SetupTests {
-    private func empty() throws -> UserDefaults {
-        let name = "setup-tests-\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+extension UserDefaults {
+    /// Empty, and kept in the temporary folder instead of among the person's settings.
+    static func forTest() -> UserDefaults {
+        UserDefaults(suiteName: FileManager.default.temporaryDirectory.appending(path: "thumbdesk-\(UUID())").path)!
     }
+}
+
+@MainActor struct SetupTests {
+    private func empty() throws -> UserDefaults { .forTest() }
 
     @Test func noticesThatItWasNotMovedYet() {
         #expect(AppPlace.isTemporary("/Volumes/Thumbdesk/Thumbdesk.app"))

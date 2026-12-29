@@ -35,7 +35,12 @@ struct TailscaleView: View {
             }
         }
         .onChange(of: step, initial: true) { old, new in
-            if new == .connect { host.startPairing() } else if old == .connect { host.stopPairing() }
+            if new == .connect {
+                if isOnMac, !host.isConnectedThroughTailscale { host.startPairing() }
+            } else if old == .connect { host.stopPairing() }
+        }
+        .onChange(of: isOnMac) {
+            if step == .connect { isOnMac ? host.startPairing() : host.stopPairing() }
         }
     }
 

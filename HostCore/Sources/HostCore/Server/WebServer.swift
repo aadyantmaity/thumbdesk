@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Serves the phone page on the given addresses only, never on all of them.
 @MainActor
@@ -7,6 +8,7 @@ final class WebServer {
     private(set) var port: UInt16?
     private var servers: [String: HTTPServer] = [:]
     private let firstPort: UInt16
+    private let log = Logger(subsystem: "app.thumbdesk.mac", category: "web")
     private let makeHandler: (_ host: String) -> RequestHandler
 
     var addresses: Set<String> { Set(servers.keys) }
@@ -27,12 +29,14 @@ final class WebServer {
             // Phones remember address and port, so keep the port while it is in use here.
             var ports = (0..<5).map { firstPort + $0 }
             if let port { ports = servers.isEmpty ? [port] + ports : [port] }
+            if servers.isEmpty, let free = HTTPServer.freePort(on: address) { ports.append(free) }
             for port in ports {
                 if start(address, port) {
                     self.port = port
                     break
                 }
             }
+            if servers[address] == nil { log.error("No port is free for one address") }
         }
     }
 

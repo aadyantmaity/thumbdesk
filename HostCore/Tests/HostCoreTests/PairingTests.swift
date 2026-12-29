@@ -131,9 +131,10 @@ struct PhoneListTests {
         fake.state.withLock { $0.data = Data(old.utf8) }
         let list = PhoneList(store: fake.store)
         #expect(list.canBeRead && list.phones.isEmpty && list.needsPhonesAgain)
-        #expect(!PhoneList(store: fake.store).needsPhonesAgain, "said only once")
+        #expect(PhoneList(store: fake.store).needsPhonesAgain, "nobody may have seen it yet")
         _ = try list.add(name: "iPhone", key: key)
-        #expect(PhoneList(store: fake.store).phones.count == 1)
+        let later = PhoneList(store: fake.store)
+        #expect(later.phones.count == 1 && !later.needsPhonesAgain)
     }
 
     @Test func aRemovedPhoneStaysOut() throws {

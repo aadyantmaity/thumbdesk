@@ -32,7 +32,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host.testScreen = speedTest
         host.onConnected = { [weak self] phone in
             self?.connectionAlert.show(
-                name: phone.name, disconnect: { self?.host.disconnect() }, remove: { self?.host.remove(phone) })
+                name: phone.name, canControl: self?.host.controlPermission.isAllowed ?? false,
+                isLocked: { self?.host.isMacLocked ?? false },
+                disconnect: { self?.host.disconnect() }, remove: { self?.host.remove(phone) })
         }
         // The window can be behind others when the phone sends the code.
         // Once per launch, so it does not get in the way of someone who only wants to watch.
@@ -113,6 +115,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self?.showTailscaleWindow()
                 }).padding(24))
         }
+        tailscaleWindow?.close()
         host.startPairing()
         bringToFront(connectWindow)
     }
@@ -136,6 +139,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showTailscaleWindow() {
+        // Both would show a code, and closing one would end it for the other.
+        connectWindow?.close()
         if tailscaleWindow == nil {
             tailscaleWindow = makeWindow(
                 title: "Set Up Tailscale", style: [.titled, .closable],

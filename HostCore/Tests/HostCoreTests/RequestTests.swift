@@ -170,6 +170,15 @@ struct RequestTests {
         await #expect(throws: (any Error).self) {
             try await URLSession(configuration: .ephemeral).data(from: url)
         }
+        // All the usual ports are taken.
+        let blockers = try (0..<5).map { try HTTPServer(address: "127.0.0.1", port: 48_865 + $0) { _ in HTTPResponse(status: 200) } }
+        let third = WebServer(preferredPort: 48_865, makeHandler: make)
+        third.listen(on: ["127.0.0.1"])
+        let other = try #require(third.port)
+        let (_, answer) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(other)/")!)
+        #expect((answer as? HTTPURLResponse)?.statusCode == 200)
+        third.stop()
+        blockers.forEach { $0.stop() }
         first.listen(on: ["127.0.0.1", "203.0.113.7"])
         #expect(first.port == port && first.addresses == ["127.0.0.1"])
         first.stop()

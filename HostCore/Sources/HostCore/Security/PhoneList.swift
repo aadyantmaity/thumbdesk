@@ -56,7 +56,7 @@ struct PhoneStore: Sendable {
 @Observable
 public final class PhoneList {
     public private(set) var phones: [ApprovedPhone] = []
-    /// Phones from an older version were left out, and somebody should hear about it once.
+    /// Phones from an older version were left out. True at every start until a phone is added.
     public private(set) var needsPhonesAgain = false
     /// True if the last change could not be saved.
     public private(set) var hasSaveProblem = false
@@ -75,10 +75,7 @@ public final class PhoneList {
         if let data = try store.load() {
             let saved = try JSONDecoder().decode([Saved].self, from: data)
             phones = saved.compactMap(\.phone)
-            if phones.count < saved.count {
-                needsPhonesAgain = true
-                try? save(phones)
-            }
+            needsPhonesAgain = phones.count < saved.count
         }
         isLoaded = true
     }

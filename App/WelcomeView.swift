@@ -41,7 +41,7 @@ struct WelcomeView: View {
             if new == .connect {
                 // From here on, the menu has everything.
                 finish()
-                host.startPairing()
+                if !host.isPhoneConnected { host.startPairing() }
             } else if old == .connect {
                 host.stopPairing()
             }

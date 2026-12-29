@@ -187,6 +187,8 @@ public final class PhoneHost {
         updateAddresses()
     }
 
+    public var isMacLocked: Bool { isLocked() }
+
     /// Shows a new code, and replaces it when it expires, until `stopPairing()`.
     public func startPairing() {
         pairing.open()
@@ -484,7 +486,7 @@ public final class PhoneHost {
         ips = wanted.filter { server.addresses.contains($0) }
         port = server.port
         // The Mac joined another network. A short break looks different: then no network is known.
-        if networks.state == .off, isPhoneConnected, !isOnTailscale { disconnect() }
+        if networks.state == .off, session != nil, !isOnTailscale { disconnect() }
     }
 }
 

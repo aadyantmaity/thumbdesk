@@ -150,7 +150,11 @@ export class Keyboard {
     }
     button.addEventListener("pointerdown", (event) => {
       stop();
-      if (mod) return this.modifiers.tap(mod, event.timeStamp);
+      if (mod) {
+        this.modifiers.tap(mod, event.timeStamp);
+        // Or the iPhone corrects the last word together with the shortcut, and that hides the shortcut.
+        return this.reset();
+      }
       if (close !== undefined) return;
       const held = this.modifiers.take();
       this.press(key, held);

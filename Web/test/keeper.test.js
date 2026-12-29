@@ -135,6 +135,8 @@ test("what a person ended comes back only when they return to the page", () => {
   keeper.ended("ended", true);
   pass(60_000);
   assert.deepEqual(take(), []);
+  keeper.wake({ byPerson: false });
+  assert.deepEqual(take(), [], "the network came back, not the person");
   keeper.wake();
   assert.deepEqual(names(take()), ["connect"]);
   keeper.ended("wrong-key", false);

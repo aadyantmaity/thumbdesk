@@ -10,12 +10,13 @@ const phone = { id: "a", key: encode(new Uint8Array(32).fill(1)) };
 
 test("four typed digits are a code", () => {
   assert.equal(codeFromTyping("0429"), "0429");
+  assert.equal(codeFromTyping("١٢٣٤"), "1234");
   for (const text of ["", "042", "04291", "abcd"]) assert.equal(codeFromTyping(text), null);
-  assert.ok(needsCode("no-key") && needsCode("wrong-code") && !needsCode("too-many") && !needsCode("unreachable"));
+  assert.ok(needsCode("no-key") && needsCode("wrong-code") && needsCode("too-many") && !needsCode("unreachable"));
 });
 
 test("only problems that can pass offer another try", () => {
-  for (const reason of ["wrong-key", "removed", "wrong-code", "no-key", "too-many", "foreign"]) {
+  for (const reason of ["wrong-key", "removed", "wrong-code", "no-key", "foreign"]) {
     assert.equal(canRetry(reason), false);
   }
   assert.equal(canRetry("unreachable"), true);

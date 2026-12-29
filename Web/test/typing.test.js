@@ -53,7 +53,7 @@ test("a modifier works once, a double tap locks it, another tap lets go", () => 
 });
 
 /** A pretend field and pretend buttons. */
-function setUp() {
+function setUp(buttons = []) {
   const field = Object.assign(new EventTarget(), {
     value: "",
     setSelectionRange() {},
@@ -63,7 +63,7 @@ function setUp() {
     focus: () => field.dispatchEvent(new Event("focus")),
     blur: () => field.dispatchEvent(new Event("blur")),
   });
-  const keys = { hidden: true, querySelectorAll: () => [] };
+  const keys = { hidden: true, querySelectorAll: () => buttons };
   const sent = [];
   const sideways = Object.assign(new EventTarget(), { matches: false });
   const turn = (isSideways) => {
@@ -146,6 +146,20 @@ test("a dictated sentence is typed, even with a modifier held", () => {
   type("hello there");
   assert.deepEqual(sent, [{ t: "edit", delete: 0, s: "hello there" }]);
   assert.deepEqual(keyboard.modifiers.active, []);
+});
+
+test("a modifier is not lost when the iPhone corrects the word before it", () => {
+  const button = Object.assign(new EventTarget(), {
+    dataset: { mod: "shift" }, setAttribute() {}, classList: { toggle() {} },
+  });
+  const { sent, type, field, keyboard } = setUp([button]);
+  type("teh");
+  button.dispatchEvent(new Event("pointerdown"));
+  assert.ok(!field.value.includes("teh"), "no word is left to correct");
+  assert.deepEqual(keyboard.modifiers.active, ["shift"]);
+  sent.length = 0;
+  type("\n");
+  assert.deepEqual(sent, [{ t: "key", key: "enter", mods: ["shift"] }]);
 });
 
 test("text being composed is sent once, when it is chosen", () => {

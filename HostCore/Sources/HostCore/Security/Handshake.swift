@@ -26,8 +26,9 @@ struct Handshake {
 
     /// Challenges are signed instead of remembered, so asking for many uses no memory.
     private let secret = SymmetricKey(size: .bits256)
-    /// Challenges that let someone in, until they are too old anyway.
-    private var used: [String: TimeInterval] = [:]
+    /// When the challenge was made that each phone last got in with. Only newer ones count, so a copied
+    /// request is worth nothing, and one that arrives late does not replace a newer connection.
+    private var newest: [String: TimeInterval] = [:]
 
     func hello(now: TimeInterval = clock) throws -> Hello {
         let body = "\(Int(now * 1000)).\(Secret.random(bytes: 16))"
@@ -35,13 +36,15 @@ struct Handshake {
         return Hello(challenge: challenge, key: try macKey(for: challenge).publicKey.rawRepresentation.base64URL)
     }
 
-    private func check(_ challenge: String, now: TimeInterval) throws {
+    /// Returns when the challenge was made, in milliseconds.
+    @discardableResult
+    private func check(_ challenge: String, now: TimeInterval) throws -> TimeInterval {
         let parts = challenge.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3,
             Secret.isSame(Self.proof(secret, ["challenge", "\(parts[0]).\(parts[1])"]).utf8, parts[2].utf8),
-            let made = Double(parts[0]), abs(now - made / 1000) < Self.life,
-            used[challenge] == nil
+            let made = Double(parts[0]), abs(now - made / 1000) < Self.life
         else { throw RequestError.stale }
+        return made
     }
 
     /// Every challenge has its own key pair. It can be made again from the challenge.
@@ -79,13 +82,13 @@ struct Handshake {
 
     /// Lets each challenge in only once, so a copied request is worth nothing.
     mutating func accept(_ request: OfferRequest, key: Data?, host: String, now: TimeInterval = clock) throws {
-        try check(request.challenge, now: now)
+        let made = try check(request.challenge, now: now)
         let right = Self.proof(
             SymmetricKey(data: key ?? Data(count: 32)),
             ["offer", host, request.challenge, request.id, request.sdp])
         guard Secret.isSame(right.utf8, request.proof.utf8), key != nil else { throw RequestError.wrongKey }
-        used = used.filter { now - $0.value < 2 * Self.life }
-        used[request.challenge] = now
+        guard made > newest[request.id] ?? 0 else { throw RequestError.stale }
+        newest[request.id] = made
     }
 
     /// Shows the phone that this is the Mac it was added to.

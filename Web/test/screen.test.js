@@ -42,6 +42,13 @@ test("a scroll that iOS left behind is undone, unless the keyboard is open", (t)
   area.dispatchEvent(new Event("scroll"));
   assert.deepEqual(scrolls, [[0, 0]]);
   assert.equal(values["--top"], "0px");
+  // The person zoomed the page itself, which is not a keyboard.
+  Object.assign(area, { scale: 2, height: 406 });
+  area.dispatchEvent(new Event("resize"));
+  assert.equal(values["--height"], "812px");
+  assert.equal(classes.keyboard, false);
+  scrolls.length = 1;
+  area.scale = 1;
   area.height = 416; // the keyboard opens
   area.dispatchEvent(new Event("resize"));
   assert.equal(scrolls.length, 1);

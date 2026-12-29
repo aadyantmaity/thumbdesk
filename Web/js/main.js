@@ -201,7 +201,7 @@ function fail(reason) {
   if (isQuiet) showConnecting();
   else {
     show(messageFor(reason), {
-      ...(canRetry(reason) && { button: "Try Again", onPress: retry }),
+      ...((canRetry(reason) || (["wrong-key", "too-many"].includes(reason) && savedPhone.read())) && { button: "Try Again", onPress: retry }),
       asksCode: needsCode(reason),
     });
   }
@@ -243,6 +243,7 @@ async function approve(code) {
 }
 
 function retry() {
+  phone ??= savedPhone.read();
   showConnecting();
   start();
 }
@@ -320,6 +321,8 @@ function handleStatus({ t, locked, dark }) {
 }
 
 function showPicture() {
+  // The person still has to start it.
+  if (video.paused) return play();
   screen.thaw();
   notice.hidden = true;
 }
@@ -361,14 +364,14 @@ function goAway() {
   isOld = true;
   keeper.sleep();
 }
-function comeBack() {
+function comeBack(how) {
   if (document.hidden) return;
   // iOS pauses the video in the background.
   if (hasPicture && video.paused) play();
-  keeper.wake();
+  keeper.wake(how);
 }
 document.addEventListener("visibilitychange", () => (document.hidden ? goAway() : comeBack()));
-addEventListener("online", comeBack);
+addEventListener("online", () => comeBack({ byPerson: false }));
 addEventListener("pagehide", () => {
   goAway();
   // Safari may keep the page for the Back button, but not its connection.

@@ -58,7 +58,7 @@ struct PhoneHostTests {
         let store = FakeStore(), displays = FakeDisplays()
         var mouse: [MouseEvent] = [], keys: [KeyEvent] = [], lockChecks = 0
         private(set) var host: PhoneHost!
-        init() {
+        init(networks: NetworkAccess = .pretend()) {
             let schedule: (Duration, @escaping @MainActor @Sendable () -> Void) -> Task<Void, Never> = { d, a in
                 Task { try? await Task.sleep(for: d); if !Task.isCancelled { a() } }
             }
@@ -75,7 +75,7 @@ struct PhoneHostTests {
                 mouse: MouseController(system: .init(post: { [unowned self] in mouse.append($0) }, display: { [displays] in displays.choice.bounds }, cursor: { .zero }, schedule: schedule)),
                 keyboard: KeyboardController(system: .init(post: { [unowned self] in keys.append($0) }, find: { _, _ in KeyStroke(code: 8) }, pause: { try? await Task.sleep(for: .milliseconds(8)) })),
                 findField: { nil }, desktop: nothing, controlPermission: ControlPermission(check: { true }),
-                keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!), networks: .pretend(),
+                keepAwake: KeepAwake(system: .pretend, defaults: .forTest()), networks: networks,
                 isLocked: { [unowned self] in lockChecks += 1; return false })
         }
         func pair() throws -> PhoneKey {
@@ -134,7 +134,7 @@ struct PhoneHostTests {
                 mouse: MouseController(system: .init(post: { _ in }, display: { .zero }, cursor: { .zero }, schedule: schedule)),
                 keyboard: KeyboardController(system: .init(post: { _ in }, find: { _, _ in nil }, pause: {})), findField: { nil },
                 desktop: Desktop(front: { nil }, apps: { [] }, icon: { _ in nil }, activate: { _ in }, run: { _ in }, volume: { nil }, setVolume: { _ in }),
-                controlPermission: ControlPermission(check: { true }), keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!), networks: .pretend(), isLocked: { false })
+                controlPermission: ControlPermission(check: { true }), keepAwake: KeepAwake(system: .pretend, defaults: .forTest()), networks: .pretend(), isLocked: { false })
         }
     }
 
@@ -272,5 +272,47 @@ struct PhoneHostTests {
         #expect(rig.mouse.first?.name == "move" && rig.displays.choice.current == 2)
         rig.host.disconnect()
         phone.pc.close()
+    }
+
+    @Test func aLateOfferFromTheSamePhoneDoesNotEndTheGoodConnection() async throws {
+        let rig = Rig(), key = try rig.pair(), given = Phone(), good = Phone()
+        // The phone asked, gave up after 5 seconds, and asked again. The first request arrives last.
+        let late = try key.sign(try await given.offer(), for: rig.host)
+        given.pc.close()
+        try await Task.sleep(for: .milliseconds(20))
+        try await good.join(rig.host, key)
+        let session = rig.host.session
+        _ = try? await rig.host.accept(late, host: address)
+        #expect(rig.host.session === session && rig.host.isPhoneConnected)
+        rig.host.disconnect(); good.pc.close()
+    }
+
+    /// The network is turned off between the answer and the picture.
+    @Test func aNetworkThatIsNotAllowedAlsoStopsAPhoneThatIsStillConnecting() async throws {
+        let rig = Rig(networks: .pretend(interfaces: [.init(name: "en0", ip: "192.168.1.5")])), key = try rig.pair(), phone = Phone()
+        let answer = try await rig.host.accept(key.sign(try await phone.offer(), for: rig.host), host: address)
+        let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web").standardizedFileURL
+        await rig.host.start(webDirectory: web)
+        #expect(rig.host.state == .ready && rig.host.networks.state == .off)
+        try await phone.pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
+        try await Task.sleep(for: .seconds(1))
+        #expect(!rig.host.isPhoneConnected)
+        rig.host.disconnect(); phone.pc.close()
+    }
+
+    @Test func removingAPhoneMidConnect() async throws {
+        let rig = Rig(), key = try rig.pair(), phone = Phone(), offer = try await phone.offer()
+        let joining = Task { try await rig.host.accept(key.sign(offer, for: rig.host), host: address) }
+        try await Task.sleep(for: .milliseconds(2))
+        rig.host.remove(rig.host.phones.phones[0])
+        await #expect(throws: RequestError.self) { try await joining.value }
+        #expect(rig.host.session == nil)
+        let other = Rig(), otherKey = try other.pair(), p2 = Phone()
+        let answer = try await other.host.accept(otherKey.sign(try await p2.offer(), for: other.host), host: address)
+        other.host.remove(other.host.phones.phones[0])
+        try await p2.pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
+        try await Task.sleep(for: .seconds(1))
+        #expect(other.host.session == nil && !other.host.isPhoneConnected)
+        phone.pc.close(); p2.pc.close()
     }
 }

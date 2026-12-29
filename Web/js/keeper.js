@@ -78,13 +78,13 @@ export class Keeper {
   }
 
   /** The page is visible again, or the network is back. */
-  wake() {
+  wake({ byPerson = true } = {}) {
     this.#isVisible = true;
     if (this.#state === "live") {
       // Whatever arrived before the pause proves nothing.
       this.#check(DEAD_ON_RETURN);
       this.#watch();
-    } else if (this.#state === "waiting" || (this.#state === "off" && this.#canReturn)) {
+    } else if (this.#state === "waiting" || (byPerson && this.#state === "off" && this.#canReturn)) {
       this.#tries = 0;
       this.connect();
     }

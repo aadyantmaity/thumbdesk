@@ -10,10 +10,11 @@ final class ConnectionAlert {
     private var panel: NSPanel?
     private var timer: Task<Void, Never>?
 
-    func show(name: String, disconnect: @escaping () -> Void, remove: @escaping () -> Void) {
+    func show(name: String, canControl: Bool, isLocked: @escaping () -> Bool,
+        disconnect: @escaping () -> Void, remove: @escaping () -> Void) {
         close()
         let content = AlertContent(
-            name: name,
+            name: name, canControl: canControl,
             disconnect: { [weak self] in
                 self?.close()
                 disconnect()
@@ -44,6 +45,8 @@ final class ConnectionAlert {
             element: NSApplication.shared, notification: .announcementRequested,
             userInfo: [.announcement: "\(name) connected to this Mac"])
         timer = Task { [weak self] in
+            // Nobody can see it on a locked Mac, so it waits for them.
+            while !Task.isCancelled, isLocked() { try? await Task.sleep(for: .seconds(1)) }
             try? await Task.sleep(for: Self.time)
             if !Task.isCancelled { self?.close() }
         }
@@ -59,6 +62,7 @@ final class ConnectionAlert {
 
 struct AlertContent: View {
     let name: String
+    let canControl: Bool
     let disconnect: () -> Void
     /// A disconnected iPhone can come back. A removed one needs a new code.
     let remove: () -> Void
@@ -68,7 +72,7 @@ struct AlertContent: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(name) connected").font(.headline)
-                Text("It can see and control this Mac.").foregroundStyle(.secondary)
+                Text(canControl ? "It can see and control this Mac." : "It can see this Mac.").foregroundStyle(.secondary)
             }
             HStack {
                 Button("Remove", action: remove)

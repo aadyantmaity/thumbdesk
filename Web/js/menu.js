@@ -23,7 +23,10 @@ export class Menu {
       this.send({ t: "volume", level: this.slider.value / 100 });
     };
     for (const button of menu.querySelectorAll("[data-do]")) button.onclick = () => this.#do(button.dataset.do);
-    find("#sleep").onclick = () => (this.question.hidden = false);
+    find("#sleep").onclick = () => {
+      this.question.hidden = false;
+      this.question.scrollIntoView({ block: "nearest" });
+    };
     find("#stay").onclick = () => (this.question.hidden = true);
     find("#open-settings").onclick = () => this.#showSettings(true);
     find("#close-settings").onclick = () => this.#showSettings(false);

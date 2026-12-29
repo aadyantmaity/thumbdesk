@@ -19,9 +19,16 @@ struct ConnectView: View {
             && (wantsWiFi ?? (host.tailscaleAddress == nil && host.networks.state == .on))
     }
 
+    /// What the person opens on the iPhone. Without it, no code is on screen.
+    private var address: String? { usesWiFi ? host.address : host.tailscaleAddress }
+    private var hidesCode: Bool {
+        guard case .showing = host.pairing.stage else { return false }
+        return address == nil
+    }
+
     var body: some View {
         VStack(spacing: 14) {
-            if isConnected {
+            if isConnected, host.pairing.stage == .closed {
                 Text("iPhone connected").font(.headline)
                 Text("Your screen is showing on the iPhone.")
                 Button("Disconnect iPhone") { host.disconnect() }
@@ -47,6 +54,11 @@ struct ConnectView: View {
                 }
             }
         }
+        // A code only works while someone can see it.
+        .onChange(of: hidesCode, initial: true) { if hidesCode { host.stopPairing() } }
+        .onChange(of: address != nil) {
+            if address != nil, !isConnected, host.pairing.stage == .closed { host.startPairing() }
+        }
         .multilineTextAlignment(.center)
         .frame(width: 312)
         .fixedSize(horizontal: false, vertical: true)
@@ -56,7 +68,7 @@ struct ConnectView: View {
         switch host.networks.state {
         case .on:
             if let address = host.address {
-                stage(address, hint: "Your iPhone must be on the same Wi-Fi as this Mac.")
+                stage(address, hint: "Your iPhone must be on the same Wi-Fi as this Mac. If macOS asks about your local network, click Allow.")
             }
         case .off:
             Text("Only on Wi-Fi you trust").font(.headline)
@@ -77,6 +89,7 @@ struct ConnectView: View {
         case .added(let name):
             Text("\(name) was added").font(.headline)
             Text("It connects in a moment.")
+            Button("Show New Code") { host.startPairing() }
         case .blocked:
             Text("Too many wrong codes").font(.headline)
             Text("If that was not you, someone else on your network may be trying to connect.")

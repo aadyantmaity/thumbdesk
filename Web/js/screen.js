@@ -275,11 +275,12 @@ export function followKeyboard(root) {
   const area = window.visualViewport;
   if (!area) return;
   const update = () => {
-    const isOpen = window.innerHeight - area.height > 120;
+    const height = area.height * (area.scale ?? 1);
+    const isOpen = window.innerHeight - height > 120;
     // iOS can leave the page scrolled after the iPhone turns, which pushes the buttons off the screen.
     if (!isOpen && area.offsetTop) window.scrollTo(0, 0);
     root.style.setProperty("--top", `${isOpen ? area.offsetTop : 0}px`);
-    root.style.setProperty("--height", `${area.height}px`);
+    root.style.setProperty("--height", `${height}px`);
     root.classList.toggle("keyboard", isOpen);
   };
   area.addEventListener("resize", update);

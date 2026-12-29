@@ -7,7 +7,9 @@ const OLD_NAME = "thumbdesk.key";
 
 /** The four digits somebody typed, or null while they are not complete. */
 export function codeFromTyping(text) {
-  const digits = text.replace(/\D/g, "");
+  const digits = text
+    .replace(/[٠-٩۰-۹]/g, (digit) => digit.charCodeAt(0) & 15)
+    .replace(/\D/g, "");
   return digits.length === 4 ? digits : null;
 }
 
@@ -60,7 +62,7 @@ const messages = {
   removed: "This phone was removed on your Mac. To add it again, choose Connect iPhone in Thumbdesk there and enter the code.",
   stale: "That took too long. Enter the code again.",
   "wrong-code": "That code is wrong or too old. Enter the one Thumbdesk shows now on your Mac.",
-  "too-many": "Too many wrong tries. Wait 5 minutes, then show a new code on your Mac and reload this page.",
+  "too-many": "Too many wrong tries. Wait 5 minutes, then show a new code on your Mac and enter it.",
   foreign: "This page was opened with the wrong address. Open the one Thumbdesk shows on your Mac.",
   impostor:
     "Something else answered at your Mac’s address. Check which network your iPhone is on, then try again.",
@@ -83,10 +85,10 @@ export function messageFor(code, host = globalThis.location?.hostname ?? "") {
 
 /** When the phone needs a new code, which can be typed on the page. */
 export function needsCode(code) {
-  return ["no-key", "wrong-key", "removed", "wrong-code"].includes(code);
+  return ["no-key", "wrong-key", "removed", "wrong-code", "too-many"].includes(code);
 }
 
 /** Trying again cannot help when a new code is needed. */
 export function canRetry(code) {
-  return !needsCode(code) && !["too-many", "foreign"].includes(code);
+  return !needsCode(code) && code !== "foreign";
 }

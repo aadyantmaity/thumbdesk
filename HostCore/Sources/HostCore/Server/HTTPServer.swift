@@ -28,6 +28,9 @@ final class HTTPServer: Sendable {
     private let limits: Limits
     private let state = OSAllocatedUnfairLock(initialState: State())
 
+    /// Any port that nobody uses now.
+    static func freePort(on address: String) -> UInt16? { try? Socket(listeningOn: address, port: 0).port }
+
     /// Starts at once. Fails if macOS does not allow this address or port.
     init(address: String, port: UInt16, limits: Limits = Limits(), handler: @escaping Handler) throws {
         let listener = try Socket(listeningOn: address, port: port)
@@ -154,6 +157,15 @@ private final class Socket: Sendable {
     }
 
     deinit { close(number) }
+
+    var port: UInt16 {
+        var place = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &place) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(number, $0, &length) }
+        }
+        return UInt16(bigEndian: place.sin_port)
+    }
 
     /// Nil if nobody is waiting.
     func accept() throws -> (Socket, sender: String)? {
