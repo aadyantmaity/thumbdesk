@@ -6,7 +6,7 @@ See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app,
 
 **Version 0.3.** It works at home and, with [Tailscale](https://tailscale.com), anywhere else.
 
-<!-- Demo: add a short recording of the iPhone here. -->
+<a href="docs/images/demo.mp4"><img src="docs/images/demo.gif" width="300" alt="On an iPhone: opening an essay on the Mac, fixing a misspelled word with the iPhone keyboard, and going back to the whole screen."></a>
 
 ## Set up
 
