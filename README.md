@@ -4,7 +4,9 @@
 
 See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app, and the iPhone side runs in Safari, so there is nothing to install there.
 
-**Version 0.3.** It works at home and, with [Tailscale](https://tailscale.com), anywhere else.
+**[Download Thumbdesk for Mac](https://github.com/aadyantmaity/thumbdesk/releases/latest)**
+
+It works at home and, with [Tailscale](https://tailscale.com), anywhere else.
 
 <a href="docs/images/demo.mp4"><img src="docs/images/demo.gif" width="300" alt="On an iPhone: opening an essay on the Mac, fixing a misspelled word with the iPhone keyboard, and going back to the whole screen."></a>
 
@@ -12,7 +14,7 @@ See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app,
 
 You need a Mac with macOS 14 or later and an iPhone. So far, Thumbdesk is only tested on one Mac with Apple silicon and macOS 27.
 
-1. Move Thumbdesk to your Applications folder and open it. A welcome window takes you through the rest.
+1. [Download](https://github.com/aadyantmaity/thumbdesk/releases/latest) the `.dmg` file and open it. Drag Thumbdesk into Applications, then open it from there. A welcome window takes you through the rest.
 2. Allow **Screen Recording**, so your iPhone can show the screen, and **Accessibility**, so it can click and type.
 3. Scan the QR code with your iPhone and enter the 4-digit code.
 
@@ -60,7 +62,7 @@ An iPhone you add can do what you can do at your Mac, so add only your own.
 - **It is not open to the internet.** Thumbdesk answers only on home network and Tailscale addresses.
 - **Use it only on Wi-Fi you trust.** At home the page loads without encryption (plain HTTP). Someone on the same Wi-Fi could change it or steal the iPhone's key. Don't use the Wi-Fi address on shared, campus or building Wi-Fi. The Tailscale address does not have this problem, because Tailscale encrypts everything.
 
-Found a security problem? Please tell the developer privately before you make it public.
+Found a security problem? Please [report it privately](https://github.com/aadyantmaity/thumbdesk/security/advisories/new), not as a public issue.
 
 ## Build it yourself
 
