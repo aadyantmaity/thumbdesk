@@ -138,7 +138,7 @@ struct RequestTests {
         #expect(page.status == 200)
         #expect(page.headers["Content-Type"]?.hasPrefix("text/html") == true)
         #expect(try await send("GET", "/js/main.js").status == 200)
-        for path in ["/package.json", "/test/page.test.js", "/../PLAN.md", "/js/../../PLAN.md", "/js"] {
+        for path in ["/package.json", "/test/page.test.js", "/../README.md", "/js/../../README.md", "/js"] {
             #expect(try await send("GET", path).status == 404)
         }
         #expect(try await send("POST", "/").status == 405)

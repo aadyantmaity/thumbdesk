@@ -74,8 +74,6 @@ open build/DerivedData/Build/Products/Debug/Thumbdesk.app
 scripts/test.sh
 ```
 
-[PLAN.md](PLAN.md) lists what comes next, and [NOTES.md](NOTES.md) explains decisions and measurements.
-
 ## Credits
 
 The phone controls and the Mac input code start from [Couchpad](https://github.com/civercras/pc-remote-app) by Pablo Grasa and its [Mac version](https://github.com/Shivansh-Raj/Couchpad-mac) by Shivansh Raj. The live picture uses [WebRTC](https://webrtc.org), built by [stasel](https://github.com/stasel/WebRTC). Their licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
