@@ -36,13 +36,14 @@ public final class PairingDesk {
         if case .showing(_, let expires) = stage, now >= expires { showCode(now: now) }
     }
 
-    /// Returns the name for the new phone. The right code works once.
-    func submit(code: String, name: String, now: Date = .now) throws -> String {
+    /// Returns the name for the new phone. The right code works once. The phone proves that it has the
+    /// code without sending it, so `isRight` compares.
+    func submit(name: String, now: Date = .now, isRight: (_ code: String) -> Bool) throws -> String {
         if stage == .blocked { throw RequestError.tooMany }
         guard case .showing(let right, let expires) = stage, now < expires else {
             throw RequestError.wrongCode
         }
-        guard Secret.isSame(right.utf8, code.utf8) else {
+        guard isRight(right) else {
             wrongTries += 1
             if wrongTries >= Self.maxWrongTries { stage = .blocked }
             throw RequestError.wrongCode

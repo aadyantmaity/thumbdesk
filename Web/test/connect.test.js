@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ask } from "../js/api.js";
-import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "../js/pairing.js";
+import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedPhone } from "../js/pairing.js";
+import { decode, encode, mac, proof, x25519 } from "../js/proof.js";
 import { requestAnswer, waitForGathering } from "../js/rtc.js";
 
-const key = "k".repeat(43);
+const host = "192.168.1.5:8765";
+const phone = { id: "a", key: encode(new Uint8Array(32).fill(1)) };
 
 test("four typed digits are a code", () => {
   assert.equal(codeFromTyping("0429"), "0429");
@@ -13,7 +15,7 @@ test("four typed digits are a code", () => {
 });
 
 test("only problems that can pass offer another try", () => {
-  for (const reason of ["wrong-key", "wrong-code", "no-key", "too-many", "foreign"]) {
+  for (const reason of ["wrong-key", "removed", "wrong-code", "no-key", "too-many", "foreign"]) {
     assert.equal(canRetry(reason), false);
   }
   assert.equal(canRetry("unreachable"), true);
@@ -33,17 +35,20 @@ test("waiting for addresses ends when they are complete or time is up", async ()
   await waitForGathering(pc, 5);
 });
 
-test("secrets are sent in the body, never in the address", async () => {
+test("the key is never sent, and a wrong Mac's answer is not used", async () => {
   const calls = [];
-  const fetcher = async (url, options) => {
+  const answerWith = (key) => async (url, options) => {
     calls.push({ url, options });
-    return new Response(JSON.stringify({ sdp: "answer" }));
+    const { challenge } = JSON.parse(options.body);
+    return new Response(JSON.stringify({ sdp: "answer", proof: proof(key, ["answer", challenge, "answer"]) }));
   };
-  const answer = await requestAnswer(key, "v=0", (path, body) => ask(path, body, fetcher));
-  assert.equal(answer, "answer");
+  const request = (key) =>
+    requestAnswer({ challenge: "c" }, phone, "v=0", (path, body) => ask(path, body, answerWith(key)), host);
+  assert.equal(await request(decode(phone.key)), "answer");
   assert.equal(calls[0].url, "/api/offer");
   assert.equal(calls[0].options.method, "POST");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { key, sdp: "v=0" });
+  assert.ok(!calls[0].options.body.includes(phone.key));
+  await assert.rejects(request(new Uint8Array(32)), { code: "impostor" });
 });
 
 test("errors carry the Mac's reason, or say it is unreachable", async () => {
@@ -53,19 +58,45 @@ test("errors carry the Mac's reason, or say it is unreachable", async () => {
   await assert.rejects(ask("/x", {}, async () => { throw new TypeError("offline"); }), { code: "unreachable" });
 });
 
-test("the code is exchanged for a key", async () => {
-  const calls = [];
-  const asker = async (...call) => (calls.push(call), { key });
-  assert.equal(await pair("0429", "iPhone", asker), key);
-  assert.deepEqual(calls, [["/api/pair", { code: "0429", name: "iPhone" }]]);
-  await assert.rejects(pair("0429", "iPhone", async () => ({})), { code: "failed" });
+test("the code is proven and gives this phone its key", async () => {
+  const secret = new Uint8Array(32).fill(5), hello = { challenge: "c", key: encode(x25519(secret)) };
+  const sent = [];
+  let isReal = true;
+  const asker = async (path, body) => {
+    sent.push(JSON.stringify(body));
+    if (path === "/api/hello") return hello;
+    const link = mac(x25519(secret, decode(body.key)), ["pair", host, "c", hello.key, body.key]);
+    assert.equal(body.proof, proof(link, ["code", "0429", "iPhone"]));
+    return { id: "a", proof: isReal ? proof(link, ["added", "a"]) : "" };
+  };
+  const added = await pair("0429", "iPhone", asker, host);
+  assert.equal(added.id, "a");
+  assert.ok(sent.every((body) => !body.includes("0429") && !body.includes(added.key)));
+  isReal = false;
+  await assert.rejects(pair("0429", "iPhone", asker, host), { code: "impostor" });
+});
+
+test("this phone is remembered, and a key from an older version is thrown away", () => {
+  const items = new Map([["thumbdesk.key", "k".repeat(43)]]);
+  globalThis.localStorage = {
+    getItem: (name) => items.get(name) ?? null, setItem: (name, value) => items.set(name, value), removeItem: (name) => items.delete(name),
+  };
+  assert.equal(savedPhone.read(), null);
+  assert.equal(items.size, 0);
+  savedPhone.write(phone);
+  assert.deepEqual(savedPhone.read(), phone);
+  for (const bad of ["{", "[]", '{"id":"a","key":"short"}', "null"]) {
+    items.set("thumbdesk.phone", bad);
+    assert.equal(savedPhone.read(), null);
+  }
+  delete globalThis.localStorage;
 });
 
 test("the page works when Safari refuses storage", () => {
   globalThis.localStorage = { getItem() { throw new Error("no"); }, setItem() { throw new Error("no"); }, removeItem() { throw new Error("no"); } };
-  savedKey.write(key);
-  savedKey.remove();
-  assert.equal(savedKey.read(), null);
+  savedPhone.write(phone);
+  savedPhone.remove();
+  assert.equal(savedPhone.read(), null);
   delete globalThis.localStorage;
 });
 

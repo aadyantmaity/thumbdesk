@@ -20,8 +20,8 @@ public enum WelcomeStep: Int, CaseIterable, Sendable {
     }
 }
 
-/// The steps for using Thumbdesk away from home, in order.
-public enum AwayStep: Int, CaseIterable, Sendable {
+/// The steps for setting up Tailscale, in order.
+public enum TailscaleStep: Int, CaseIterable, Sendable {
     case mac, phone, signIn, connect
 }
 

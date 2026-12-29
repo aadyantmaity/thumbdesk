@@ -5,7 +5,7 @@ export class ConnectionError extends Error {
   }
 }
 
-/** Codes and keys go in the body. An address can end up in histories and logs. */
+/** Everything goes in the body. An address can end up in histories and logs. */
 export async function ask(path, body, fetcher = fetch, limit = 10000) {
   let response;
   try {

@@ -171,7 +171,8 @@ struct HTTPServerTests {
 
     /// Tailscale's address behaves differently from the others, so the real ones are tried.
     @Test func thisMacsOwnAddressesAnswer() async throws {
-        for address in LocalAddress.current() {
+        let all = LocalAddress.interfaces()
+        for address in (LocalAddress.home(all) + LocalAddress.tailscale(all)).map(\.ip) {
             let server = try HTTPServer(address: address, port: 28_766) { _ in
                 HTTPResponse(status: 200, body: Data(repeating: 65, count: 300_000))
             }

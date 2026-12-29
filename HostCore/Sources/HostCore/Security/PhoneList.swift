@@ -5,8 +5,8 @@ import Security
 public struct ApprovedPhone: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let name: String
-    /// The phone has the key. The Mac can check it, but could not repeat it.
-    let keyHash: Data
+    /// The phone has the same key. Neither ever sends it.
+    let key: Data
     public let added: Date
     public internal(set) var lastUsed: Date
 }
@@ -56,6 +56,8 @@ struct PhoneStore: Sendable {
 @Observable
 public final class PhoneList {
     public private(set) var phones: [ApprovedPhone] = []
+    /// Phones from an older version were left out, and somebody should hear about it once.
+    public private(set) var needsPhonesAgain = false
     /// True if the last change could not be saved.
     public private(set) var hasSaveProblem = false
 
@@ -71,9 +73,20 @@ public final class PhoneList {
     private func load() throws {
         guard !isLoaded else { return }
         if let data = try store.load() {
-            phones = try JSONDecoder().decode([ApprovedPhone].self, from: data)
+            let saved = try JSONDecoder().decode([Saved].self, from: data)
+            phones = saved.compactMap(\.phone)
+            if phones.count < saved.count {
+                needsPhonesAgain = true
+                try? save(phones)
+            }
         }
         isLoaded = true
+    }
+
+    /// Phones from before version 0.4 sent their key over the network, so they have to be added again.
+    private struct Saved: Decodable {
+        var phone: ApprovedPhone?
+        init(from decoder: any Decoder) { phone = try? ApprovedPhone(from: decoder) }
     }
 
     private func save(_ new: [ApprovedPhone]) throws {
@@ -86,15 +99,13 @@ public final class PhoneList {
         }
     }
 
-    /// Approves a phone and returns its key, which is not kept.
-    func add(name: String, now: Date = .now) throws -> String {
+    func add(name: String, key: Data, now: Date = .now) throws -> ApprovedPhone {
         try load()
-        let key = Secret.random(bytes: 32)
         let phone = ApprovedPhone(
-            id: UUID(), name: freeName(for: name), keyHash: Secret.hash(key), added: now, lastUsed: now)
+            id: UUID(), name: freeName(for: name), key: key, added: now, lastUsed: now)
         try save(phones + [phone])
         phones.append(phone)
-        return key
+        return phone
     }
 
     /// False while the Keychain gives an error. Then nobody can say that a key is wrong.
@@ -103,13 +114,9 @@ public final class PhoneList {
         return isLoaded
     }
 
-    func phone(withKey key: String) -> ApprovedPhone? {
+    func phone(withID id: String) -> ApprovedPhone? {
         try? load()
-        let hash = Secret.hash(key)
-        // Looks at every phone, so the time does not tell which one was close.
-        return phones.reduce(nil) { found, phone in
-            Secret.isSame(phone.keyHash, hash) ? phone : found
-        }
+        return phones.first { $0.id.uuidString == id }
     }
 
     func contains(_ id: UUID) -> Bool { phones.contains { $0.id == id } }

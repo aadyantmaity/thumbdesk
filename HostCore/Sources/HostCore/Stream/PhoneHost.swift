@@ -20,10 +20,13 @@ public final class PhoneHost {
 
     public private(set) var state: State = .off
     public private(set) var isPhoneConnected = false
+    public var connectedPhone: ApprovedPhone? {
+        isPhoneConnected ? phones.phones.first { $0.id == phoneID } : nil
+    }
     /// The phone opened the Tailscale address, so it can also connect away from home.
     public var isConnectedThroughTailscale: Bool { isPhoneConnected && isOnTailscale }
     private var isOnTailscale = false
-    /// What to open on the phone. Nil without a private network, for example without Wi-Fi.
+    /// What to open on the phone. Nil unless this network is allowed.
     public var address: String? { url(ips.first { !LocalAddress.isTailscale($0) }) }
     /// The same for anywhere, if the Mac uses Tailscale. The phone needs it too.
     public var tailscaleAddress: String? { url(ips.first(where: LocalAddress.isTailscale)) }
@@ -54,7 +57,16 @@ public final class PhoneHost {
     @ObservationIgnored private var menu: MenuReporter?
     @ObservationIgnored private var focusWatch: Task<Void, Never>?
     @ObservationIgnored private var server: WebServer?
-    @ObservationIgnored private var phoneID: UUID?
+    private var phoneID: UUID?
+    @ObservationIgnored private var phoneAddress = ""
+    /// The phone that was connected last, from where, and until when.
+    @ObservationIgnored private var lastPhone: (id: UUID, address: String, seen: ContinuousClock.Instant)?
+    static let quietTime: Duration = .seconds(5 * 60)
+    /// Called when a phone connects, so the Mac can show that someone sees its screen.
+    @ObservationIgnored public var onConnected: ((ApprovedPhone) -> Void)?
+    @ObservationIgnored private var handshake = Handshake()
+    public let networks: NetworkAccess
+    @ObservationIgnored private var networkWatch: NetworkWatch?
     @ObservationIgnored private var codeTimer: Task<Void, Never>?
     @ObservationIgnored private(set) var session: PeerSession?
     /// Counts connection attempts and disconnects, so an attempt can tell that it is out of date.
@@ -75,14 +87,16 @@ public final class PhoneHost {
             keyboard: KeyboardController(system: KeyboardPoster.system(isDryRun: isDryRun)),
             findField: { await finder.find() }, desktop: .real(isDryRun: isDryRun),
             controlPermission: isDryRun ? ControlPermission(check: { true }) : ControlPermission(),
-            keepAwake: KeepAwake(system: .real, defaults: .standard), isLocked: MacStatus.isLocked)
+            keepAwake: KeepAwake(system: .real, defaults: .standard),
+            networks: NetworkAccess(system: .real, defaults: .standard), isLocked: MacStatus.isLocked)
     }
 
     init(
         capturer: ScreenCapturer, store: PhoneStore, mouse: MouseController,
         keyboard: KeyboardController, findField: @escaping @MainActor () async -> TextField?,
         desktop: Desktop,
-        controlPermission: ControlPermission, keepAwake: KeepAwake, isLocked: @escaping () -> Bool
+        controlPermission: ControlPermission, keepAwake: KeepAwake, networks: NetworkAccess,
+        isLocked: @escaping () -> Bool
     ) {
         self.capturer = capturer
         self.mouse = mouse
@@ -91,6 +105,7 @@ public final class PhoneHost {
         self.desktop = desktop
         self.controlPermission = controlPermission
         self.keepAwake = keepAwake
+        self.networks = networks
         self.isLocked = isLocked
         phones = PhoneList(store: store)
         capturer.onStoppedByUser = { [weak self] in self?.disconnect() }
@@ -105,9 +120,10 @@ public final class PhoneHost {
             server = WebServer { [weak self] host in
                 let isTailscale = LocalAddress.isTailscale(String(host.prefix { $0 != ":" }))
                 let api = PhoneAPI(
-                    pair: { [weak self] in try await self.orFail().pair(code: $0, name: $1) },
+                    hello: { [weak self] in try await self.orFail().hello() },
+                    pair: { [weak self] in try await self.orFail().pair($0, host: host) },
                     offer: { [weak self] in
-                        try await self.orFail().accept(key: $0, offer: $1, isOnTailscale: isTailscale)
+                        try await self.orFail().accept($0, host: host, sender: $1, isOnTailscale: isTailscale)
                     })
                 return RequestHandler(page: page, host: host, limit: limit, api: api)
             }
@@ -124,6 +140,8 @@ public final class PhoneHost {
     public func disconnect() {
         attempt += 1
         disconnect(.ended)
+        // Someone at the Mac wanted it gone, so its return is news.
+        lastPhone = nil
     }
 
     private func disconnect(_ reason: PeerSession.Goodbye) {
@@ -131,6 +149,7 @@ public final class PhoneHost {
         if reason != .ended { attempt += 1 }
         letGo()
         stopReporting()
+        rememberPhone()
         session?.close(reason)
         session = nil
         phoneID = nil
@@ -140,6 +159,32 @@ public final class PhoneHost {
         choice = PictureChoice()
         endTest()
         capturer.stop(for: .phone)
+    }
+
+    private func rememberPhone() {
+        if isPhoneConnected, let phoneID { lastPhone = (phoneID, phoneAddress, .now) }
+    }
+
+    /// Returning to the page connects again, and an alert each time would soon be ignored.
+    private func announce() {
+        guard let phone = connectedPhone else { return }
+        if let lastPhone, lastPhone.id == phone.id, lastPhone.address == phoneAddress,
+            ContinuousClock.now - lastPhone.seen < Self.quietTime
+        { return }
+        onConnected?(phone)
+    }
+
+    /// Lets phones connect over the network the Mac is on now, or stops that and cuts them off.
+    public func allowNetwork(_ isAllowed: Bool) {
+        networks.set(isAllowed)
+        updateAddresses()
+        guard !isAllowed else { return }
+        if isOnTailscale { attempt += 1 } else { disconnect() }
+    }
+
+    public func forgetOtherNetworks() {
+        networks.forgetOthers()
+        updateAddresses()
     }
 
     /// Shows a new code, and replaces it when it expires, until `stopPairing()`.
@@ -167,11 +212,19 @@ public final class PhoneHost {
         if phoneID == phone.id { disconnect(.removed) }
     }
 
-    /// Returns the new phone's key.
-    func pair(code: String, name: String) throws -> String {
-        let name = try pairing.submit(code: code, name: name)
+    /// A request can still be on its way in when its network is turned off.
+    private func isServed(_ host: String) -> Bool {
+        server == nil || ips.contains(String(host.prefix { $0 != ":" }))
+    }
+
+    func hello() throws -> Hello { try handshake.hello() }
+
+    func pair(_ request: PairRequest, host: String) throws -> PairAnswer {
+        guard isServed(host) else { throw RequestError.failed }
+        let link = try handshake.pairing(request, host: host)
+        let name = try pairing.submit(name: request.name, isRight: link.isRight(code:))
         do {
-            return try phones.add(name: name)
+            return link.answer(id: try phones.add(name: name, key: link.phoneKey).id)
         } catch {
             // Otherwise the Mac would say that the phone was added.
             pairing.close()
@@ -180,10 +233,13 @@ public final class PhoneHost {
     }
 
     /// A new phone replaces the old one only if it can be answered.
-    func accept(key: String, offer: String, isOnTailscale: Bool = false) async throws -> String {
-        // The phone forgets its key when it hears that the key is wrong.
+    func accept(_ request: OfferRequest, host: String, sender: String = "", isOnTailscale: Bool = false) async throws -> OfferAnswer {
+        guard isServed(host) else { throw RequestError.failed }
+        // Saying that the key is wrong would make the phone ask for a new code.
         guard phones.canBeRead else { throw RequestError.failed }
-        guard let phone = phones.phone(withKey: key) else { throw RequestError.wrongKey }
+        let known = phones.phone(withID: request.id)
+        try handshake.accept(request, key: known?.key, host: host)
+        guard let phone = known else { throw RequestError.wrongKey }
         capturer.refreshPermission()
         guard !capturer.state.isMissingAccess else { throw RequestError.permission }
         let new = PeerSession(frames: capturer.frames, startMbps: startRate.mbps()) { [weak self] session, event in
@@ -192,23 +248,25 @@ public final class PhoneHost {
         do {
             attempt += 1
             let mine = attempt
-            let answer = try await new.answer(offer)
+            let answer = try await new.answer(request.sdp)
             guard mine == attempt else { throw RequestError.failed }
             // The phone may have been removed in the meantime.
             guard phones.contains(phone.id) else { throw RequestError.wrongKey }
             session?.close(.replaced)
             letGo()
             stopReporting()
+            rememberPhone()
             choice = PictureChoice()
             endTest()
             session = new
             phoneID = phone.id
+            phoneAddress = sender
             self.isOnTailscale = isOnTailscale
             isPhoneConnected = false
             phones.markUsed(phone.id)
             keepAwake.turnScreenOn()
             capturer.start(for: .phone)
-            return answer
+            return Handshake.answer(answer, to: request, key: phone.key)
         } catch {
             new.close()
             throw error
@@ -222,6 +280,7 @@ public final class PhoneHost {
             // Also comes after a short break.
             guard !isPhoneConnected else { return }
             isPhoneConnected = true
+            announce()
             keepAwake.isPhoneWatching = true
             // Nobody is about to enter the code any more.
             pairing.close()
@@ -404,6 +463,7 @@ public final class PhoneHost {
         }
         monitor.start(queue: .main)
         network = monitor
+        networkWatch = NetworkWatch { [weak self] in self?.updateAddresses() }
     }
 
     /// Says goodbye before the Mac sleeps by itself. The phone could not tell why it went silent.
@@ -419,10 +479,12 @@ public final class PhoneHost {
 
     private func updateAddresses() {
         guard let server else { return }
-        let wanted = LocalAddress.current()
+        let wanted = networks.addresses()
         server.listen(on: wanted)
         ips = wanted.filter { server.addresses.contains($0) }
         port = server.port
+        // The Mac joined another network. A short break looks different: then no network is known.
+        if networks.state == .off, isPhoneConnected, !isOnTailscale { disconnect() }
     }
 }
 

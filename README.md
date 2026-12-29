@@ -6,7 +6,7 @@ See and control your Mac from your iPhone. Thumbdesk is a free Mac menu bar app,
 
 **[Download Thumbdesk for Mac](https://github.com/aadyantmaity/thumbdesk/releases/latest)**
 
-It works at home and, with [Tailscale](https://tailscale.com), anywhere else.
+It connects through [Tailscale](https://tailscale.com), a separate app that is free for personal use, at home and anywhere else. On Wi-Fi you trust, it also works without.
 
 <a href="docs/images/demo.mp4"><img src="docs/images/demo.gif" width="300" alt="On an iPhone: opening an essay on the Mac, fixing a misspelled word with the iPhone keyboard, and going back to the whole screen."></a>
 
@@ -16,9 +16,8 @@ You need a Mac with macOS 14 or later and an iPhone. So far, Thumbdesk is only t
 
 1. [Download](https://github.com/aadyantmaity/thumbdesk/releases/latest) the `.dmg` file and open it. Drag Thumbdesk into Applications, then open it from there. A welcome window takes you through the rest.
 2. Allow **Screen Recording**, so your iPhone can show the screen, and **Accessibility**, so it can click and type.
-3. Scan the QR code with your iPhone and enter the 4-digit code.
-
-To use it away from home, click the Thumbdesk icon in the menu bar and choose **Use Away from Home…** The steps are also [here](docs/away-from-home.md).
+3. Set up Tailscale on your Mac and iPhone. Thumbdesk shows you how, and the steps are also [here](docs/tailscale.md). Or choose **Use my Wi-Fi instead**, only on Wi-Fi you trust.
+4. Scan the QR code with your iPhone and enter the 4-digit code.
 
 ## Controls
 
@@ -49,8 +48,8 @@ In Settings on the iPhone, **Direct** mode clicks where you tap instead of movin
 ## Privacy
 
 - **Nothing goes to a Thumbdesk server.** There is none. There are no accounts, statistics or ads.
-- **Your screen goes straight from your Mac to your iPhone**, encrypted. Away from home it goes through Tailscale, which has its own account and [privacy policy](https://tailscale.com/privacy-policy). If the two devices can't reach each other directly, Tailscale passes on the encrypted data without being able to read it.
-- **Your Mac keeps** the name of each iPhone you added, when it was added and last used, and a fingerprint of its key, in your Keychain. Your settings are kept as well.
+- **Your screen goes straight from your Mac to your iPhone**, encrypted. With Tailscale, everything else is encrypted too. Tailscale has its own account and [privacy policy](https://tailscale.com/privacy-policy). If the two devices can't reach each other directly, Tailscale passes on the encrypted data without being able to read it.
+- **Your Mac keeps** the name of each iPhone you added, when it was added and last used, and its key, in your Keychain. Your settings are kept as well, with a fingerprint of each Wi-Fi network you allowed.
 - **What you type, your clipboard and your screen are never saved or logged.** Thumbdesk's log on your Mac holds only technical numbers, such as speed and delay.
 
 ## Safety
@@ -58,9 +57,11 @@ In Settings on the iPhone, **Direct** mode clicks where you tap instead of movin
 An iPhone you add can do what you can do at your Mac, so add only your own.
 
 - **A new iPhone needs a code** that is only shown on the Mac while you add one. It works once and changes after 5 minutes. After 5 wrong tries, a device has to wait 5 minutes. After 10 in total, someone at the Mac has to show a new one.
-- **You can remove an iPhone** in Settings on the Mac. It is cut off at once.
-- **It is not open to the internet.** Thumbdesk answers only on home network and Tailscale addresses.
-- **Use it only on Wi-Fi you trust.** At home the page loads without encryption (plain HTTP). Someone on the same Wi-Fi could change it or steal the iPhone's key. Don't use the Wi-Fi address on shared, campus or building Wi-Fi. The Tailscale address does not have this problem, because Tailscale encrypts everything.
+- **The code and the iPhone's key are never sent.** The iPhone only proves that it has them, and each proof works once.
+- **Your Mac tells you** when an iPhone connects, and you can disconnect or remove it there.
+- **You can remove an iPhone** in Settings on the Mac too. It is cut off at once.
+- **It is not open to the internet.** Thumbdesk answers only on Tailscale addresses, and on the Wi-Fi networks you allow.
+- **Without Tailscale, use it only on Wi-Fi you trust.** The Wi-Fi address is off until you allow it, because the page loads without encryption there (plain HTTP). Someone on that Wi-Fi with the right skills could change the page and get control of your Mac. Don't use it on shared, campus or building Wi-Fi. An iPhone that uses the Wi-Fi address should not open it on other networks either. The Tailscale address does not have this problem, because Tailscale encrypts everything.
 
 Found a security problem? Please [report it privately](https://github.com/aadyantmaity/thumbdesk/security/advisories/new), not as a public issue.
 

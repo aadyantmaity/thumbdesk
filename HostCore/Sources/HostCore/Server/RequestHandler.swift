@@ -3,6 +3,8 @@ import Foundation
 /// Why the Mac turned a phone away. The page turns these into plain sentences.
 enum RequestError: String, Error {
     case malformed, tooLarge = "too-large", wrongKey = "wrong-key", wrongCode = "wrong-code"
+    /// The challenge is too old or was used before. A new one helps.
+    case stale
     case tooMany = "too-many", foreign, permission, failed
 
     var status: Int {
@@ -10,6 +12,7 @@ enum RequestError: String, Error {
         case .malformed: 400
         case .tooLarge: 413
         case .wrongKey, .wrongCode, .foreign: 403
+        case .stale: 409
         case .tooMany: 429
         case .permission: 503
         case .failed: 500
@@ -19,13 +22,14 @@ enum RequestError: String, Error {
 
 /// What a phone can ask for over the web server. Everything else goes over the connection itself.
 struct PhoneAPI: Sendable {
-    /// Takes the code from the Mac's screen and returns a key for this phone.
-    var pair: @Sendable (_ code: String, _ name: String) async throws -> String
+    var hello: @Sendable () async throws -> Hello
+    /// Adds a phone that proves it knows the code on the Mac's screen.
+    var pair: @Sendable (PairRequest) async throws -> PairAnswer
     /// Takes an approved phone's offer and returns the Mac's answer.
-    var offer: @Sendable (_ key: String, _ sdp: String) async throws -> String
+    var offer: @Sendable (OfferRequest, _ sender: String) async throws -> OfferAnswer
 }
 
-/// Answers every web request on one address. Nothing here logs a request, because they contain keys.
+/// Answers every web request on one address. Nothing here logs a request, because they say who connects.
 struct RequestHandler: Sendable {
     var page: WebPage
     /// The only name this server answers to, such as `192.168.1.5:8765`. Another website that
@@ -33,9 +37,6 @@ struct RequestHandler: Sendable {
     var host: String
     var limit: FailureLimit
     var api: PhoneAPI
-
-    private struct Pair: Decodable { var code, name: String }
-    private struct Offer: Decodable { var key, sdp: String }
 
     func handle(_ request: HTTPRequest) async -> HTTPResponse {
         guard request.headers["host"] == host else { return refuse(.foreign) }
@@ -65,17 +66,16 @@ struct RequestHandler: Sendable {
         do {
             let result: any Encodable
             switch request.path {
-            case "/api/pair":
-                let pair: Pair = try read(body)
-                result = ["key": try await api.pair(pair.code, pair.name)]
+            case "/api/hello": result = try await api.hello()
+            case "/api/pair": result = try await api.pair(try read(body))
             case "/api/offer":
-                let offer: Offer = try read(body)
+                let offer: OfferRequest = try read(body)
                 // Compared line by line, because Swift counts "\r\n" as one character.
                 guard offer.sdp.hasPrefix("v=0"),
                     offer.sdp.split(whereSeparator: \.isNewline)
                         .contains(where: { $0.hasPrefix("m=video ") })
                 else { throw RequestError.malformed }
-                result = ["sdp": try await api.offer(offer.key, offer.sdp)]
+                result = try await api.offer(offer, address)
                 limit.recordSuccess(address)
             default: throw RequestError.malformed
             }

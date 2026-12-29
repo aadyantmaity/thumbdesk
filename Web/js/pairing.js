@@ -1,6 +1,9 @@
 import { ask, ConnectionError } from "./api.js";
+import { pairing } from "./proof.js";
 
-const KEY_NAME = "thumbdesk.key";
+const NAME = "thumbdesk.phone";
+/** From before version 0.4. It was sent over the network, so it is not used any more. */
+const OLD_NAME = "thumbdesk.key";
 
 /** The four digits somebody typed, or null while they are not complete. */
 export function codeFromTyping(text) {
@@ -8,26 +11,27 @@ export function codeFromTyping(text) {
   return digits.length === 4 ? digits : null;
 }
 
-/** This phone's key. Safari can refuse storage, and then the phone needs a new code next time. */
-export const savedKey = {
+/** What this phone proves itself with. Safari can refuse storage, and then the phone needs a new code next time. */
+export const savedPhone = {
   read() {
     try {
-      const key = localStorage.getItem(KEY_NAME) ?? "";
-      return /^[A-Za-z0-9_-]{43}$/.test(key) ? key : null;
+      localStorage.removeItem(OLD_NAME);
+      const { id, key } = JSON.parse(localStorage.getItem(NAME)) ?? {};
+      return typeof id === "string" && /^[A-Za-z0-9_-]{43}$/.test(key) ? { id, key } : null;
     } catch {
       return null;
     }
   },
-  write(key) {
+  write(phone) {
     try {
-      localStorage.setItem(KEY_NAME, key);
+      localStorage.setItem(NAME, JSON.stringify(phone));
     } catch {
       // Works until the page is closed.
     }
   },
   remove() {
     try {
-      localStorage.removeItem(KEY_NAME);
+      localStorage.removeItem(NAME);
     } catch {
       // There was nothing to remove.
     }
@@ -42,19 +46,24 @@ export function deviceName({ userAgent, maxTouchPoints }) {
   return "Browser";
 }
 
-/** Sends the code and returns a key for this phone. */
-export async function pair(code, name, asker = ask) {
-  const { key } = await asker("/api/pair", { code, name });
-  if (typeof key !== "string") throw new ConnectionError("failed");
-  return key;
+/** Proves that somebody typed the code, and returns what this phone needs from now on. */
+export async function pair(code, name, asker = ask, host = location.host) {
+  const { request, finish } = pairing(await asker("/api/hello", {}), { code, name, host });
+  const phone = finish(await asker("/api/pair", request));
+  if (!phone) throw new ConnectionError("impostor");
+  return phone;
 }
 
 const messages = {
   "no-key": "In Thumbdesk on your Mac, choose Connect iPhone. Then enter the code it shows.",
   "wrong-key": "Your Mac does not know this phone any more. In Thumbdesk on your Mac, choose Connect iPhone and enter the code.",
+  removed: "This phone was removed on your Mac. To add it again, choose Connect iPhone in Thumbdesk there and enter the code.",
+  stale: "That took too long. Enter the code again.",
   "wrong-code": "That code is wrong or too old. Enter the one Thumbdesk shows now on your Mac.",
   "too-many": "Too many wrong tries. Wait 5 minutes, then show a new code on your Mac and reload this page.",
   foreign: "This page was opened with the wrong address. Open the one Thumbdesk shows on your Mac.",
+  impostor:
+    "Something else answered at your Mac’s address. Check which network your iPhone is on, then try again.",
   permission: "Thumbdesk needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
   unreachable:
     "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi. If that does not help, open the address Thumbdesk shows on your Mac.",
@@ -74,7 +83,7 @@ export function messageFor(code, host = globalThis.location?.hostname ?? "") {
 
 /** When the phone needs a new code, which can be typed on the page. */
 export function needsCode(code) {
-  return ["no-key", "wrong-key", "wrong-code"].includes(code);
+  return ["no-key", "wrong-key", "removed", "wrong-code"].includes(code);
 }
 
 /** Trying again cannot help when a new code is needed. */

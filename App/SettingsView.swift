@@ -30,9 +30,11 @@ struct SettingsView: View {
                     .foregroundStyle(.red)
             }
             Button("Add iPhone…", action: addPhone)
-            Text("An iPhone is allowed for one network address. If your Mac’s address changes, for example on another Wi-Fi network or with Tailscale, allow the iPhone again there.")
+            Text("An iPhone is allowed for one address. With Tailscale the address stays the same everywhere. On Wi-Fi it can change, and then you add the iPhone again.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Divider().padding(.vertical, 4)
+            wifi
             Divider().padding(.vertical, 4)
             Toggle("Open Thumbdesk at login", isOn: $login.isOn).font(.headline)
             Text("After a restart, log in to your Mac first. Thumbdesk can’t open before that.")
@@ -56,6 +58,27 @@ struct SettingsView: View {
         .padding(20)
         .frame(width: 420, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var wifi: some View {
+        let state = host.networks.state
+        Toggle(
+            "Allow connections over this Wi-Fi",
+            isOn: Binding(get: { state == .on }, set: { host.allowNetwork($0) })
+        )
+        .font(.headline)
+        .disabled(state == .none || state == .unknown)
+        Text("Only on Wi-Fi you trust, because the page is not encrypted there. Other networks stay off until you allow them. Tailscale doesn’t need this.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        if state == .none {
+            Text("Your Mac is not on Wi-Fi now.").font(.callout)
+        } else if state == .unknown {
+            Text("Your Mac can’t recognize this network, so it can’t be allowed.").font(.callout)
+        }
+        if host.networks.others > 0 {
+            Button("Forget Other Allowed Networks", action: host.forgetOtherNetworks)
+        }
     }
 
     private func row(_ phone: ApprovedPhone) -> some View {

@@ -9,12 +9,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let capturer: ScreenCapturer
     let host: PhoneHost
     private let login = LoginItem()
+    private let connectionAlert = ConnectionAlert()
     private let speedTest = SpeedTestOverlay()
     private var connectWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var controlWindow: NSWindow?
     private var welcomeWindow: NSWindow?
-    private var awayWindow: NSWindow?
+    private var tailscaleWindow: NSWindow?
     private let welcome = WelcomeRecord()
     /// Shows the welcome window again, for testing.
     private static let welcomeArgument = "--welcome"
@@ -29,6 +30,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             capturer: capturer, isDryRun: CommandLine.arguments.contains("--dry-run-input"))
         super.init()
         host.testScreen = speedTest
+        host.onConnected = { [weak self] phone in
+            self?.connectionAlert.show(
+                name: phone.name, disconnect: { self?.host.disconnect() }, remove: { self?.host.remove(phone) })
+        }
         // The window can be behind others when the phone sends the code.
         // Once per launch, so it does not get in the way of someone who only wants to watch.
         host.onMissingControl = { [weak self] in
@@ -47,6 +52,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if CommandLine.arguments.contains(LoginItem.turnOnArgument) { login.isOn = true }
         if CommandLine.arguments.contains(Self.welcomeArgument) || welcome.isNeeded(phones: host.phones) {
             showWelcomeWindow()
+        } else if host.phones.needsPhonesAgain {
+            showConnectWindow()
         } else if CommandLine.arguments.contains(Relauncher.showPermissionArgument) {
             showPermissionWindow()
         }
@@ -101,7 +108,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !capturer.state.isMissingAccess else { return showPermissionWindow() }
         if connectWindow == nil {
             connectWindow = makeWindow(
-                title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host).padding(24))
+                title: "Connect iPhone", style: [.titled, .closable], content: ConnectView(host: host, setUpTailscale: { [weak self] in
+                    self?.connectWindow?.close()
+                    self?.showTailscaleWindow()
+                }).padding(24))
         }
         host.startPairing()
         bringToFront(connectWindow)
@@ -115,9 +125,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 title: "Welcome to Thumbdesk", style: [.titled, .closable],
                 content: WelcomeView(
                     capturer: capturer, host: host, login: login, finish: { [welcome] in welcome.finish() },
-                    showAway: { [weak self] in
+                    setUpTailscale: { [weak self] in
                         self?.welcomeWindow?.close()
-                        self?.showAwayWindow()
+                        self?.showTailscaleWindow()
                     },
                     close: { [weak self] in self?.welcomeWindow?.close() },
                     step: CommandLine.arguments.contains(Self.welcomeArgument) ? .screen : first))
@@ -125,15 +135,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         bringToFront(welcomeWindow)
     }
 
-    func showAwayWindow() {
-        if awayWindow == nil {
-            awayWindow = makeWindow(
-                title: "Use Away from Home", style: [.titled, .closable],
-                content: AwayView(
+    func showTailscaleWindow() {
+        if tailscaleWindow == nil {
+            tailscaleWindow = makeWindow(
+                title: "Set Up Tailscale", style: [.titled, .closable],
+                content: TailscaleView(
                     host: host, awake: host.keepAwake,
-                    close: { [weak self] in self?.awayWindow?.close() }))
+                    close: { [weak self] in self?.tailscaleWindow?.close() }))
         }
-        bringToFront(awayWindow)
+        bringToFront(tailscaleWindow)
     }
 
     func showControlWindow() {
@@ -211,9 +221,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if window === welcomeWindow {
             host.stopPairing()
             welcomeWindow = nil
-        } else if window === awayWindow {
+        } else if window === tailscaleWindow {
             host.stopPairing()
-            awayWindow = nil
+            tailscaleWindow = nil
         } else if window === settingsWindow {
             settingsWindow = nil
         } else if window === controlWindow {

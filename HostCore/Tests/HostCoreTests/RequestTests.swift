@@ -11,13 +11,14 @@ private let host = "192.168.1.5:8765"
 private let goodKey = "good"
 
 private let api = PhoneAPI(
-    pair: { code, _ in
-        guard code == goodKey else { throw RequestError.wrongCode }
-        return "key"
+    hello: { Hello(challenge: "c", key: "k") },
+    pair: {
+        guard $0.proof == goodKey else { throw RequestError.wrongCode }
+        return PairAnswer(id: "id", proof: "p")
     },
-    offer: { key, _ in
-        guard key == goodKey else { throw RequestError.wrongKey }
-        return "answer"
+    offer: { request, _ in
+        guard request.proof == goodKey else { throw RequestError.wrongKey }
+        return OfferAnswer(sdp: "answer", proof: "p")
     })
 
 struct RequestTests {
@@ -40,14 +41,14 @@ struct RequestTests {
     }
 
     private func offer(key: String = goodKey, sdp: String = sdp) throws -> Data {
-        try JSONEncoder().encode(["key": key, "sdp": sdp])
+        try JSONEncoder().encode(OfferRequest(challenge: "c", id: "i", sdp: sdp, proof: key))
     }
 
     @Test func aGoodOfferGetsTheAnswer() async throws {
         let response = try await send(body: offer())
         #expect(response.status == 200)
         let body = try JSONDecoder().decode([String: String].self, from: response.body)
-        #expect(body == ["sdp": "answer"])
+        #expect(body == ["sdp": "answer", "proof": "p"])
     }
 
     @Test func otherSitesAndNamesAreRefused() async throws {
@@ -59,7 +60,7 @@ struct RequestTests {
             ["Content-Type": "text/plain"], ["Content-Type": nil],
         ]
         for headers in wrong {
-            for path in ["/api/pair", "/api/offer"] {
+            for path in ["/api/hello", "/api/pair", "/api/offer"] {
                 #expect(try await send("POST", path, body: offer(), headers: headers).status == 403)
             }
         }
@@ -74,7 +75,7 @@ struct RequestTests {
         #expect(try await send(body: offer(key: "bad")).status == 429)
         // Even the right key is refused now, or the limit could be used to test keys.
         #expect(try await send(body: offer()).status == 429)
-        let code = Data(#"{"code":"good","name":"x"}"#.utf8)
+        let code = Data(#"{"challenge":"c","key":"k","proof":"good","name":"x"}"#.utf8)
         #expect(try await send("POST", "/api/pair", body: code).status == 429)
         #expect(try await send(body: offer(), from: "192.168.1.10").status == 200)
     }
@@ -83,12 +84,13 @@ struct RequestTests {
     @MainActor @Test func guessesSentAtOnceDoNotGetPastTheLimit() async throws {
         let guesses = OSAllocatedUnfairLock(initialState: 0)
         let slow = PhoneAPI(
-            pair: { _, _ in
+            hello: { Hello(challenge: "c", key: "k") },
+            pair: { _ in
                 guesses.withLock { $0 += 1 }
                 try await Task.sleep(for: .milliseconds(100))
                 throw RequestError.wrongCode
-            }, offer: { _, _ in "" })
-        let code = Data(#"{"code":"0000","name":"x"}"#.utf8)
+            }, offer: { _, _ in OfferAnswer(sdp: "", proof: "") })
+        let code = Data(#"{"challenge":"c","key":"k","proof":"0000","name":"x"}"#.utf8)
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<30 { group.addTask { _ = try? await send("POST", "/api/pair", body: code, api: slow) } }
         }
@@ -176,13 +178,17 @@ struct RequestTests {
 
     @Test func onlyPrivateAddressesAreUsed() {
         typealias Interface = LocalAddress.Interface
-        #expect(LocalAddress.usable([
-            Interface(name: "lo0", ip: "127.0.0.1"), Interface(name: "utun3", ip: "100.64.0.1"),
+        let all = [
+            Interface(name: "lo0", ip: "127.0.0.1"), Interface(name: "utun3", ip: "100.64.0.1", isTailscale: true),
+            Interface(name: "utun9", ip: "100.96.0.5"),
             Interface(name: "utun4", ip: "10.8.0.2"), Interface(name: "bridge100", ip: "192.168.64.1"),
             Interface(name: "en5", ip: "169.254.1.1"), Interface(name: "en7", ip: "10.0.0.7"),
             Interface(name: "en0", ip: "192.168.1.5"), Interface(name: "en8", ip: "8.8.8.8"),
             Interface(name: "en9", ip: "100.64.0.2"),
-        ]) == ["192.168.1.5", "10.0.0.7", "100.64.0.1"])
+        ]
+        #expect(LocalAddress.home(all).map(\.ip) == ["192.168.1.5", "10.0.0.7"])
+        #expect(LocalAddress.tailscale(all).map(\.ip) == ["100.64.0.1"])
+        #expect(LocalAddress.isTailscale6("fd7a:115c:a1e0::1") && !LocalAddress.isTailscale6("fd00::1"))
         for ip in ["172.16.0.1", "172.31.255.1"] { #expect(LocalAddress.isPrivate(ip)) }
         for ip in ["172.15.0.1", "172.32.0.1", "192.169.0.1", "11.0.0.1", "10.0.0", "10.0.0.256", ""] {
             #expect(!LocalAddress.isPrivate(ip))

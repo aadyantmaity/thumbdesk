@@ -94,9 +94,10 @@ final class PeerSession: NSObject {
         guard self.connection != nil, let sdp = connection.localDescription?.sdp else {
             throw RequestError.failed
         }
-        sender.start()
         return sdp
     }
+
+    var isSending: Bool { sender.isRunning }
 
     func close(_ reason: Goodbye = .ended) {
         deadline?.cancel()
@@ -244,6 +245,8 @@ final class PeerSession: NSObject {
         switch state {
         case .connected:
             deadline?.cancel()
+            // Not earlier: only now does the Mac say that someone is watching.
+            sender.start()
             sender.hurry()
             onEvent(self, .connected)
         case .disconnected: startDeadline(Self.disconnectLimit)

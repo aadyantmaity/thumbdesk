@@ -7,7 +7,7 @@ struct WelcomeView: View {
     let host: PhoneHost
     @Bindable var login: LoginItem
     let finish: () -> Void
-    let showAway: () -> Void
+    let setUpTailscale: () -> Void
     let close: () -> Void
     @State var step: WelcomeStep
     @State private var hasAsked = false
@@ -158,14 +158,13 @@ struct WelcomeView: View {
     // MARK: Connect
 
     @ViewBuilder private var connect: some View {
-        ConnectView(host: host, isForHome: true).frame(maxWidth: .infinity)
+        ConnectView(host: host, setUpTailscale: setUpTailscale).frame(maxWidth: .infinity)
         if host.isPhoneConnected {
             Text("On your iPhone, bookmark the page or add it to your Home Screen. Thumbdesk stays in the menu bar at the top of this Mac’s screen.")
         }
     }
 
     @ViewBuilder private var connectButtons: some View {
-        Button("Use Away from Home…", action: showAway)
         if host.isPhoneConnected {
             Button("Done", action: close).keyboardShortcut(.defaultAction)
         } else {

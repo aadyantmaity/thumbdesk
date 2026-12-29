@@ -81,6 +81,12 @@ struct PairingTests {
     }
 }
 
+extension PairingDesk {
+    fileprivate func submit(code: String, name: String, now: Date) throws -> String {
+        try submit(name: name, now: now) { $0 == code }
+    }
+}
+
 /// Stands in for the Keychain.
 final class FakeStore: Sendable {
     struct State {
@@ -110,53 +116,53 @@ final class FakeStore: Sendable {
 struct PhoneListTests {
     private let fake = FakeStore()
 
+    private let key = Data(repeating: 7, count: 32)
+
     @Test func aPhoneIsRememberedAfterARestart() throws {
-        let key = try PhoneList(store: fake.store).add(name: "iPhone")
-        #expect(key.count == 43)
+        let id = try PhoneList(store: fake.store).add(name: "iPhone", key: key).id.uuidString
         let list = PhoneList(store: fake.store)
-        #expect(list.phone(withKey: key)?.name == "iPhone")
-        for wrong in ["", key + "x", String(key.dropLast()), Secret.random(bytes: 32)] {
-            #expect(list.phone(withKey: wrong) == nil)
-        }
+        #expect(list.phone(withID: id)?.name == "iPhone" && list.phone(withID: id)?.key == key)
+        for wrong in ["", id + "x", UUID().uuidString] { #expect(list.phone(withID: wrong) == nil) }
     }
 
-    @Test func theKeyItselfIsNeverStored() throws {
-        let key = try PhoneList(store: fake.store).add(name: "iPhone")
-        let saved = try #require(fake.state.withLock { $0.data })
-        let text = String(decoding: saved, as: UTF8.self)
-        #expect(!text.contains(key))
-        #expect(!text.contains(Data(key.utf8).base64EncodedString()))
-        #expect(text.contains(Secret.hash(key).base64EncodedString().replacingOccurrences(of: "/", with: "\\/")))
+    /// Their keys were sent over the network, so someone may have copied them.
+    @Test func phonesFromBefore04HaveToBeAddedAgain() throws {
+        let old = #"[{"id":"\#(UUID())","name":"iPhone","keyHash":"AAAA","added":1,"lastUsed":2}]"#
+        fake.state.withLock { $0.data = Data(old.utf8) }
+        let list = PhoneList(store: fake.store)
+        #expect(list.canBeRead && list.phones.isEmpty && list.needsPhonesAgain)
+        #expect(!PhoneList(store: fake.store).needsPhonesAgain, "said only once")
+        _ = try list.add(name: "iPhone", key: key)
+        #expect(PhoneList(store: fake.store).phones.count == 1)
     }
 
     @Test func aRemovedPhoneStaysOut() throws {
         let list = PhoneList(store: fake.store)
-        let first = try list.add(name: "iPhone"), second = try list.add(name: "iPhone")
+        let first = try list.add(name: "iPhone", key: key).id, second = try list.add(name: "iPhone", key: key).id
         #expect(list.phones.map(\.name) == ["iPhone", "iPhone 2"])
-        list.remove(try #require(list.phone(withKey: first)).id)
-        #expect(list.phone(withKey: first) == nil && list.phone(withKey: second) != nil)
-        let later = PhoneList(store: fake.store)
-        #expect(later.phone(withKey: first) == nil && later.phones.count == 1)
+        list.remove(first)
+        #expect(list.phone(withID: first.uuidString) == nil && list.phone(withID: second.uuidString) != nil)
+        #expect(PhoneList(store: fake.store).phones.map(\.id) == [second])
     }
 
     @Test func aLockedKeychainNeverLosesTheList() throws {
-        let key = try PhoneList(store: fake.store).add(name: "iPhone")
+        let id = try PhoneList(store: fake.store).add(name: "iPhone", key: key).id.uuidString
         fake.state.withLock { $0.fails = true }
         let list = PhoneList(store: fake.store)
-        #expect(list.phone(withKey: key) == nil)
-        #expect(throws: (any Error).self) { try list.add(name: "iPad") }
+        #expect(list.phone(withID: id) == nil)
+        #expect(throws: (any Error).self) { try list.add(name: "iPad", key: key) }
         fake.state.withLock { $0.fails = false }
-        #expect(list.phone(withKey: key) != nil)
-        _ = try list.add(name: "iPad")
+        #expect(list.phone(withID: id) != nil)
+        _ = try list.add(name: "iPad", key: key)
         #expect(PhoneList(store: fake.store).phones.map(\.name) == ["iPhone", "iPad"])
     }
 
     @Test func removingWorksAtOnceEvenIfItCanNotBeSaved() throws {
         let list = PhoneList(store: fake.store)
-        let key = try list.add(name: "iPhone")
+        let id = try list.add(name: "iPhone", key: key).id
         fake.state.withLock { $0.fails = true }
-        list.remove(list.phones[0].id)
-        #expect(list.phone(withKey: key) == nil && list.hasSaveProblem)
+        list.remove(id)
+        #expect(list.phones.isEmpty && list.hasSaveProblem)
     }
 
     /// Uses its own Keychain item and deletes it again.
@@ -168,8 +174,8 @@ struct PhoneListTests {
         }
         let store = PhoneStore.keychain(service: service)
         #expect(try store.load() == nil)
-        let key = try PhoneList(store: store).add(name: "iPhone")
-        _ = try PhoneList(store: store).add(name: "iPad")
-        #expect(PhoneList(store: store).phone(withKey: key)?.name == "iPhone")
+        let id = try PhoneList(store: store).add(name: "iPhone", key: key).id
+        _ = try PhoneList(store: store).add(name: "iPad", key: key)
+        #expect(PhoneList(store: store).phone(withID: id.uuidString)?.name == "iPhone")
     }
 }

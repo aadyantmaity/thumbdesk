@@ -1,4 +1,4 @@
-import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedKey } from "./pairing.js";
+import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedPhone } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
 import { Keeper } from "./keeper.js";
 import { Keyboard } from "./keyboard.js";
@@ -112,7 +112,7 @@ zoomOut.onclick = () => {
 };
 let connection;
 let test;
-let key = savedKey.read();
+let phone = savedPhone.read();
 
 let hintTimer;
 function showHint(text) {
@@ -189,11 +189,10 @@ function fail(reason) {
   // A sleeping Mac cannot be reached. That says less than what it told us.
   if (reason === "asleep") isAsleep = true;
   else if (isAsleep && (reason === "unreachable" || reason === "lost")) reason = "asleep";
-  if (reason === "wrong-key") {
-    // The Mac removed this phone.
-    key = null;
-    savedKey.remove();
-  }
+  // Anything at the Mac's address can say "wrong-key", so the key is kept until a new one replaces it.
+  if (reason === "wrong-key" || reason === "removed") phone = null;
+  // Only the Mac itself can say this.
+  if (reason === "removed") savedPhone.remove();
   if (needsCode(reason)) {
     screen.clear();
     bar.hidden = true;
@@ -232,12 +231,12 @@ function leave() {
 async function approve(code) {
   show("Connecting to your Mac…");
   try {
-    key = await pair(code, deviceName(navigator));
-    savedKey.write(key);
+    phone = await pair(code, deviceName(navigator));
+    savedPhone.write(phone);
     start();
   } catch (error) {
     const reason = error.code ?? "failed";
-    if (key || !canRetry(reason)) return fail(reason);
+    if (phone || !canRetry(reason)) return fail(reason);
     // The Mac could not be asked, so the same code may still work.
     show(messageFor(reason), { asksCode: true });
   }
@@ -252,10 +251,10 @@ function retry() {
 function start() {
   leave();
   screen.restart();
-  if (!key) return fail("no-key");
+  if (!phone) return fail("no-key");
   keeper.connecting();
   connection = connect({
-    key,
+    phone,
     onOpen() {
       isAsleep = false;
       keeper.live();
@@ -378,7 +377,7 @@ addEventListener("pagehide", () => {
 addEventListener("pageshow", (event) => event.persisted && comeBack());
 
 const view = savedView();
-if (key && view) {
+if (phone && view) {
   // Takes its space already, so the zoom fits exactly as before.
   bar.hidden = false;
   screen.view = view;

@@ -36,7 +36,7 @@ import Testing
     @Test func neverWelcomesSomeoneWhoHasAPhone() throws {
         let record = WelcomeRecord(defaults: try empty())
         let phones = PhoneList(store: PhoneStore(load: { nil }, save: { _ in }))
-        _ = try phones.add(name: "iPhone")
+        _ = try phones.add(name: "iPhone", key: Data())
         #expect(!record.isNeeded(phones: phones))
         phones.remove(phones.phones[0].id)
         #expect(!record.isNeeded(phones: phones))

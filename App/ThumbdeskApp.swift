@@ -28,7 +28,7 @@ private struct MenuContent: View {
 
     var body: some View {
         Text(title)
-        Text(controller.host.isPhoneConnected ? "iPhone connected" : capturer.state.summary)
+        Text(controller.host.connectedPhone.map { "\($0.name) connected" } ?? capturer.state.summary)
         Divider()
         if capturer.state.isMissingAccess {
             Button("Allow Screen Recording…") { controller.showPermissionWindow() }
@@ -41,7 +41,7 @@ private struct MenuContent: View {
         } else {
             Button("Connect iPhone…") { controller.showConnectWindow() }
         }
-        Button("Use Away from Home…") { controller.showAwayWindow() }
+        Button("Set Up Tailscale…") { controller.showTailscaleWindow() }
         Button("Show Screen Preview") { controller.showPreviewWindow() }
         Button("Settings…") { controller.showSettingsWindow() }
             .keyboardShortcut(",")

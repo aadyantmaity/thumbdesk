@@ -41,9 +41,11 @@ import Testing
         for _ in 0..<150 where pc.iceGatheringState != .complete { try await Task.sleep(for: .milliseconds(20)) }
         return pc.localDescription!.sdp
     }
-    func join(_ host: PhoneHost, _ key: String, isOnTailscale: Bool = false) async throws {
-        let answer = try await host.accept(key: key, offer: try await offer(), isOnTailscale: isOnTailscale)
-        try await pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer))
+    func join(_ host: PhoneHost, _ key: PhoneKey, isOnTailscale: Bool = false, from sender: String = "") async throws {
+        let request = try key.sign(try await offer(), for: host)
+        let answer = try await host.accept(request, host: address, sender: sender, isOnTailscale: isOnTailscale)
+        #expect(answer.proof == Handshake.answer(answer.sdp, to: request, key: key.key).proof)
+        try await pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
         for _ in 0..<500 where !(host.isPhoneConnected && control.readyState == .open) { try await Task.sleep(for: .milliseconds(20)) }
         #expect(host.isPhoneConnected && control.readyState == .open)
     }
@@ -73,13 +75,13 @@ struct PhoneHostTests {
                 mouse: MouseController(system: .init(post: { [unowned self] in mouse.append($0) }, display: { [displays] in displays.choice.bounds }, cursor: { .zero }, schedule: schedule)),
                 keyboard: KeyboardController(system: .init(post: { [unowned self] in keys.append($0) }, find: { _, _ in KeyStroke(code: 8) }, pause: { try? await Task.sleep(for: .milliseconds(8)) })),
                 findField: { nil }, desktop: nothing, controlPermission: ControlPermission(check: { true }),
-                keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!),
+                keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!), networks: .pretend(),
                 isLocked: { [unowned self] in lockChecks += 1; return false })
         }
-        func pair() throws -> String {
+        func pair() throws -> PhoneKey {
             host.startPairing()
             guard case .showing(let code, _) = host.pairing.stage else { throw CancellationError() }
-            return try host.pair(code: code, name: "iPhone")
+            return try PhoneKey.pair(with: host.hello(), code: code) { try host.pair($0, host: address) }
         }
     }
 
@@ -118,7 +120,7 @@ struct PhoneHostTests {
         // The same list after a restart, while the Keychain answers with an error.
         first.store.state.withLock { $0.fails = true }
         let blocked = Rig2(store: first.store)
-        do { _ = try await blocked.host.accept(key: key, offer: "v=0") } catch {
+        do { _ = try await blocked.host.accept(key.sign("v=0", for: blocked.host), host: address) } catch {
             #expect(error as? RequestError != .wrongKey, "the page deletes its key when it hears this")
         }
     }
@@ -132,8 +134,62 @@ struct PhoneHostTests {
                 mouse: MouseController(system: .init(post: { _ in }, display: { .zero }, cursor: { .zero }, schedule: schedule)),
                 keyboard: KeyboardController(system: .init(post: { _ in }, find: { _, _ in nil }, pause: {})), findField: { nil },
                 desktop: Desktop(front: { nil }, apps: { [] }, icon: { _ in nil }, activate: { _ in }, run: { _ in }, volume: { nil }, setVolume: { _ in }),
-                controlPermission: ControlPermission(check: { true }), keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!), isLocked: { false })
+                controlPermission: ControlPermission(check: { true }), keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "host-\(UUID())")!), networks: .pretend(), isLocked: { false })
         }
+    }
+
+    @Test func theMacSaysOnceThatAPhoneConnected() async throws {
+        let rig = Rig(), key = try rig.pair()
+        var names: [String] = []
+        rig.host.onConnected = { names.append($0.name) }
+        func join() async throws {
+            let phone = Phone()
+            try await phone.join(rig.host, key)
+            phone.pc.close()
+        }
+        try await join()
+        #expect(names == ["iPhone"] && rig.host.connectedPhone?.name == "iPhone")
+        try await join()
+        #expect(names.count == 1, "the same phone came right back")
+        rig.host.disconnect()
+        #expect(rig.host.connectedPhone?.name == nil)
+        try await join()
+        #expect(names.count == 2, "someone at the Mac had cut it off")
+        rig.host.disconnect()
+    }
+
+    @Test func theSameKeyFromAnotherAddressIsNews() async throws {
+        let rig = Rig(), key = try rig.pair(), owner = Phone(), thief = Phone()
+        var count = 0
+        rig.host.onConnected = { _ in count += 1 }
+        try await owner.join(rig.host, key, from: "192.168.1.9")
+        try await thief.join(rig.host, key, from: "192.168.1.10")
+        #expect(count == 2)
+        rig.host.disconnect(); owner.pc.close(); thief.pc.close()
+    }
+
+    /// Otherwise a phone could watch for a while before the Mac says so.
+    @Test func noPictureIsSentBeforeTheMacSaysSo() async throws {
+        let rig = Rig(), key = try rig.pair(), phone = Phone()
+        _ = try await rig.host.accept(key.sign(try await phone.offer(), for: rig.host), host: address)
+        #expect(rig.host.session?.isSending == false && !rig.host.isPhoneConnected)
+        rig.host.disconnect()
+        let other = Phone()
+        try await other.join(rig.host, key)
+        #expect(rig.host.session?.isSending == true)
+        other.pc.close()
+        rig.host.disconnect(); phone.pc.close()
+    }
+
+    @Test func turningWiFiOffCutsOffOnlyPhonesOnWiFi() async throws {
+        let rig = Rig(), key = try rig.pair(), home = Phone(), away = Phone()
+        try await away.join(rig.host, key, isOnTailscale: true)
+        rig.host.allowNetwork(false)
+        #expect(rig.host.isPhoneConnected)
+        try await home.join(rig.host, key)
+        rig.host.allowNetwork(false)
+        #expect(!rig.host.isPhoneConnected)
+        home.pc.close(); away.pc.close()
     }
 
     @Test func aPhoneThatCouldNotBeSavedIsNotShownAsAdded() throws {
@@ -157,13 +213,13 @@ struct PhoneHostTests {
         for _ in 0..<50 { phone.send(#""click","b":"left","n":1"#) }
         try await Task.sleep(for: .seconds(1))
         #expect(rig.mouse.count == mouse && rig.keys.count == keys)
-        await #expect(throws: RequestError.wrongKey) { try await rig.host.accept(key: key, offer: "v=0") }
+        await #expect(throws: RequestError.wrongKey) { try await rig.host.accept(key.sign("v=0", for: rig.host), host: address) }
         phone.pc.close()
     }
 
     @Test func disconnectAlsoStopsAPhoneThatIsStillConnecting() async throws {
         let rig = Rig(), phone = Phone(), key = try rig.pair(), offer = try await phone.offer()
-        let joining = Task { try await rig.host.accept(key: key, offer: offer) }
+        let joining = Task { try await rig.host.accept(key.sign(offer, for: rig.host), host: address) }
         await Task.yield()
         try await Task.sleep(for: .milliseconds(1))
         rig.host.disconnect()
@@ -176,7 +232,7 @@ struct PhoneHostTests {
         let rig = Rig(), old = Phone(), new = Phone(), key = try rig.pair()
         try await old.join(rig.host, key)
         let offer = try await new.offer(), session = rig.host.session
-        let joining = Task { try await rig.host.accept(key: key, offer: offer) }
+        let joining = Task { try await rig.host.accept(key.sign(offer, for: rig.host), host: address) }
         try await Task.sleep(for: .milliseconds(1))
         session?.peerConnection(old.pc, didChange: RTCPeerConnectionState.failed)
         _ = try await joining.value

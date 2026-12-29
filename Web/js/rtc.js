@@ -1,4 +1,5 @@
 import { ask, ConnectionError } from "./api.js";
+import { signedOffer } from "./proof.js";
 
 const GATHERING_LIMIT = 2000;
 const CONNECT_LIMIT = 8000;
@@ -24,17 +25,21 @@ export function waitForGathering(pc, limit = GATHERING_LIMIT) {
 
 const askQuickly = (path, body) => ask(path, body, fetch, ANSWER_LIMIT);
 
-export async function requestAnswer(key, sdp, asker = askQuickly) {
-  const answer = await asker("/api/offer", { key, sdp });
+export const askHello = (asker = askQuickly) => asker("/api/hello", {});
+
+export async function requestAnswer(hello, phone, sdp, asker = askQuickly, host = location.host) {
+  const { request, isAnswer } = signedOffer(hello, { phone, host, sdp });
+  const answer = await asker("/api/offer", request);
   if (typeof answer.sdp !== "string") throw new ConnectionError("failed");
+  if (!isAnswer(answer)) throw new ConnectionError("impostor");
   return answer.sdp;
 }
 
 /** What the page calls the reasons in the Mac's goodbye. */
-const GOODBYES = { asleep: "asleep", replaced: "replaced", removed: "wrong-key", permission: "permission" };
+const GOODBYES = { asleep: "asleep", replaced: "replaced", removed: "removed", permission: "permission" };
 
 /** Connects and gives the video to `onStream`. `onEnd` gets a code if it fails now or later. */
-export function connect({ key, onStream, onOpen, onMessage, onEnd }) {
+export function connect({ phone, onStream, onOpen, onMessage, onEnd }) {
   const pc = new RTCPeerConnection({ iceServers: [] });
   const control = pc.createDataChannel("control");
   let isOver = false;
@@ -88,12 +93,12 @@ export function connect({ key, onStream, onOpen, onMessage, onEnd }) {
   (async () => {
     pc.addTransceiver("video", { direction: "recvonly" });
     await pc.setLocalDescription(await pc.createOffer());
-    await waitForGathering(pc);
-    const sdp = await requestAnswer(key, pc.localDescription.sdp);
+    const [hello] = await Promise.all([askHello(), waitForGathering(pc)]);
+    const sdp = await requestAnswer(hello, phone, pc.localDescription.sdp);
     if (isOver) return;
     timer = setTimeout(() => end("unreachable"), CONNECT_LIMIT);
     await pc.setRemoteDescription({ type: "answer", sdp });
-  })().catch((error) => end(error.code ?? "failed"));
+  })().catch((error) => end(error.code === "stale" ? "lost" : (error.code ?? "failed")));
 
   return { pc, send, close };
 }

@@ -2,19 +2,19 @@ import AppKit
 import HostCore
 import SwiftUI
 
-/// Explains how to set up Tailscale, which reaches the Mac from anywhere.
-struct AwayView: View {
+/// Explains how to set up Tailscale, which encrypts everything and reaches the Mac from anywhere.
+struct TailscaleView: View {
     let host: PhoneHost
     @Bindable var awake: KeepAwake
     let close: () -> Void
-    @State var step = AwayStep.mac
+    @State var step = TailscaleStep.mac
 
     private var isOnMac: Bool { host.tailscaleAddress != nil }
 
     var body: some View {
         SetupPage(
-            step: step.rawValue + 1, count: AwayStep.allCases.count, title: title,
-            back: AwayStep(rawValue: step.rawValue - 1).map { before in { step = before } }
+            step: step.rawValue + 1, count: TailscaleStep.allCases.count, title: title,
+            back: TailscaleStep(rawValue: step.rawValue - 1).map { before in { step = before } }
         ) {
             switch step {
             case .mac: mac
@@ -49,14 +49,14 @@ struct AwayView: View {
     }
 
     private var next: some View {
-        Button("Continue") { step = AwayStep(rawValue: step.rawValue + 1) ?? step }
+        Button("Continue") { step = TailscaleStep(rawValue: step.rawValue + 1) ?? step }
             .keyboardShortcut(.defaultAction)
     }
 
     // MARK: Mac
 
     @ViewBuilder private var mac: some View {
-        Text("Tailscale is a separate app that links your iPhone and this Mac privately, wherever they are. It is free for personal use and needs an account.")
+        Text("Tailscale is a separate app that links your iPhone and this Mac privately, at home and away. It encrypts everything between them. It is free for personal use and needs an account.")
         if isOnMac {
             DoneLabel(text: "Tailscale is on")
         } else {
@@ -108,12 +108,12 @@ struct AwayView: View {
 
     @ViewBuilder private var connect: some View {
         if isOnMac {
-            ConnectView(host: host, canChoose: false).frame(maxWidth: .infinity)
+            ConnectView(host: host).frame(maxWidth: .infinity)
         } else {
             Text("Tailscale is off on this Mac. Go back to step 1 to turn it on.")
         }
         if host.isConnectedThroughTailscale {
-            Text("Bookmark this page on your iPhone. It works at home too.")
+            Text("Bookmark this page on your iPhone. It works at home and away.")
             Text("Before you leave, plug in your Mac and leave the lid open. Your iPhone can’t wake a sleeping Mac.")
             Toggle("Keep Mac awake while plugged in", isOn: $awake.isOn)
         }

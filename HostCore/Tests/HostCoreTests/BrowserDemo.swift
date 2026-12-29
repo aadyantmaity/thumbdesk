@@ -114,11 +114,13 @@ struct BrowserDemo {
                 environment["THUMBDESK_DEMO_CONTROL"] != "0"
             }),
             keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "demo")!),
+            networks: .pretend(interfaces: LocalAddress.interfaces()),
             isLocked: { FileManager.default.fileExists(atPath: Self.linkFile! + ".locked") })
         let screen = PretendScreen()
         host.testScreen = screen
         let web = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Web")
         await host.start(webDirectory: web.standardizedFileURL)
+        host.allowNetwork(true)
         host.startPairing()
         guard case .showing(let code, _) = host.pairing.stage else { return }
         // The script types the code, like a person would.

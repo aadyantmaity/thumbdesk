@@ -35,6 +35,8 @@ final class FrameSender: @unchecked Sendable {
         capturer = RTCVideoCapturer(delegate: source)
     }
 
+    var isRunning: Bool { queue.sync { timer != nil } }
+
     func start() {
         let isWaiting = OSAllocatedUnfairLock(initialState: false)
         queue.async { [self] in
