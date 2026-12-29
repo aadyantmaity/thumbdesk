@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 let resized;
 globalThis.ResizeObserver = class { constructor(f) { resized = f; } observe() {} };
-const { Screen } = await import("../js/screen.js");
+const { followKeyboard, Screen } = await import("../js/screen.js");
 const element = (more) => Object.assign(new EventTarget(), { style: {}, ...more });
 function setUp(width, height) {
   const stage = element({ clientWidth: width, clientHeight: height });
@@ -26,4 +26,25 @@ test("a cursor at the edge of the whole display redraws nothing", () => {
   counts.draws = 0;
   for (let i = 0; i < 60; i++) screen.reveal({ x: 0.95, y: 0.5 });
   assert.equal(counts.draws, 0);
+});
+
+test("a scroll that iOS left behind is undone, unless the keyboard is open", (t) => {
+  const area = element({ offsetTop: 0, height: 812 });
+  const scrolls = [];
+  globalThis.window = { innerHeight: 812, visualViewport: area, scrollTo: (...to) => scrolls.push(to) };
+  t.after(() => delete globalThis.window);
+  const values = {};
+  const classes = {};
+  const root = { style: { setProperty: (name, value) => (values[name] = value) }, classList: { toggle: (name, on) => (classes[name] = on) } };
+  followKeyboard(root);
+  assert.deepEqual(scrolls, []);
+  area.offsetTop = 62;
+  area.dispatchEvent(new Event("scroll"));
+  assert.deepEqual(scrolls, [[0, 0]]);
+  assert.equal(values["--top"], "0px");
+  area.height = 416; // the keyboard opens
+  area.dispatchEvent(new Event("resize"));
+  assert.equal(scrolls.length, 1);
+  assert.equal(values["--top"], "62px");
+  assert.equal(classes.keyboard, true);
 });
