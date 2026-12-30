@@ -10,7 +10,8 @@
   "scripts": {
     "postinstall": "install-electron",
     "start": "electron .",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "test:input": "node --test test/real-input.js"
   },
   "devDependencies": {
     "electron": "45.8.3"

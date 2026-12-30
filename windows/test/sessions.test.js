@@ -12,7 +12,9 @@ function make({ isSlow = false } = {}) {
     release: () => input.push("let go"),
     position: { x: 0.5, y: 0.25 },
   };
+  const keyboard = { handle: (message) => input.push(message.t), stop: () => input.push("stop typing") };
   const sessions = new Sessions({
+    keyboard,
     mouse,
     phones: { keyOf: (id) => (known.has(id) ? Buffer.alloc(32) : undefined), markUsed() {} },
     openPeer({ onEvent }) {
@@ -138,19 +140,24 @@ test("a connection that never comes, or stays gone, is given up", async (t) => {
   assert.equal(sessions.connectedPhoneId, null);
 });
 
-test("only a connected phone controls the mouse, and nothing stays pressed", async () => {
+test("only a connected phone controls the mouse and keyboard, and nothing stays pressed", async () => {
   const { sessions, peers, join, input } = make();
   await join();
   const [peer] = peers;
   say(peer, { t: "click", b: "left", n: 1 });
+  say(peer, { t: "edit", delete: 0, s: "early" });
   assert.deepEqual(input, [], "not before the connection is there");
   peer.emit({ type: "state", state: "connected" });
   say(peer, { t: "press" });
   say(peer, { t: "by", x: 0.1, y: 0 });
   assert.deepEqual(peer.sent.at(-1), { v: 1, t: "cursor", x: 0.5, y: 0.25 });
+  say(peer, { t: "edit", delete: 0, s: "hi" });
+  say(peer, { t: "key", key: "c", mods: ["ctrl"] });
   sessions.setLocked(true);
   sessions.remove("phone");
-  assert.deepEqual(input, ["press", "by", "let go", "let go"]);
+  const gone = ["let go", "stop typing"];
+  assert.deepEqual(input, ["press", "by", "edit", "key", ...gone, ...gone]);
   say(peer, { t: "click", b: "left", n: 1 });
-  assert.equal(input.length, 4, "a removed phone controls nothing");
+  say(peer, { t: "key", key: "enter", mods: [] });
+  assert.equal(input.length, 8, "a removed phone controls nothing");
 });

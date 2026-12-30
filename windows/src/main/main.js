@@ -3,8 +3,9 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderSVG } from "uqr";
+import { KeyboardController } from "../input/keyboard.js";
 import { MouseController } from "../input/mouse.js";
-import { mouseSystem } from "../input/windows-input.js";
+import { keyboardSystem, mouseSystem } from "../input/windows-input.js";
 import { FailureLimit } from "../security/failure-limit.js";
 import { Handshake } from "../security/handshake.js";
 import { createHost } from "../security/host.js";
@@ -76,6 +77,7 @@ async function start() {
     openPeer: await createPeerWindow(),
     phones,
     mouse: new MouseController(mouseSystem),
+    keyboard: new KeyboardController(keyboardSystem),
     onChange() {
       const isWatched = sessions.connectedPhoneId !== null;
       if (isWatched) {

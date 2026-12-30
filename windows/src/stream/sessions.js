@@ -22,9 +22,9 @@ export class Sessions {
   #startRate = new StartRate();
   #isLocked = false;
 
-  /** `mouse` is a `MouseController`. */
-  constructor({ openPeer, phones, mouse, onChange = () => {} }) {
-    Object.assign(this, { openPeer, phones, mouse, onChange });
+  /** `mouse` is a `MouseController` and `keyboard` a `KeyboardController`. */
+  constructor({ openPeer, phones, mouse, keyboard, onChange = () => {} }) {
+    Object.assign(this, { openPeer, phones, mouse, keyboard, onChange });
   }
 
   get connectedPhoneId() {
@@ -109,6 +109,8 @@ export class Sessions {
       this.mouse.handle(message);
       // The phone keeps the pointer in view.
       if (message.t === "by") this.#send(session, { t: "cursor", ...this.mouse.position });
+    } else if (message.t === "key" || message.t === "edit") {
+      if (session.isConnected) this.keyboard.handle(message);
     } else if (message.t === "ping") this.#send(session, { t: "pong" });
     else if (message.t === "mode" && message.mode !== session.choice.mode) {
       session.choice = new PictureChoice(message.mode);
@@ -149,9 +151,10 @@ export class Sessions {
     this.onChange();
   }
 
-  /** Nothing may stay pressed when the phone is gone. */
+  /** Nothing may stay pressed, or be typed later, when the phone is gone. */
   #letGo() {
     this.mouse.release();
+    this.keyboard.stop();
   }
 
   #sendStatus(session) {
