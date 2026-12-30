@@ -47,7 +47,7 @@ The security and server code is plain Node with no Electron in it, so tests can 
 | 4-digit code, 5 minutes, 10 wrong tries in total | The same |
 | 5 wrong tries per device, then 5 minutes wait | The same |
 | Signed one-time challenges (30 s), X25519 and HMAC proofs | The same, with Node's `crypto` |
-| Phone keys in the Keychain | A file encrypted by Windows (`safeStorage`) |
+| Phone keys in the Keychain | A file encrypted by Windows (DPAPI, through `koffi`) |
 | Messages over 1024 bytes or not exactly right are refused, 300 a second | The same, ported test by test |
 
 Two differences you should know about:

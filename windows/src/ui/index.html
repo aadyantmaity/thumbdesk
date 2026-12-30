@@ -2,13 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
     <title>Thumbdesk</title>
     <link rel="stylesheet" href="window.css">
     <script type="module" src="window.js"></script>
   </head>
   <body>
     <h1>Thumbdesk</h1>
+    <p id="problem" role="alert" hidden></p>
+    <section id="connect-section">
+      <h2>Connect iPhone</h2>
+      <p id="pairing-text" role="status"></p>
+      <div id="invitation" hidden>
+        <img id="qr" alt="QR code with the address" width="180" height="180">
+        <p id="pairing-address" class="address"></p>
+        <p>Then enter this code:</p>
+        <p id="code"></p>
+        <p class="warning">Anyone who enters this code can see and control your laptop. It works once and changes after 5 minutes.</p>
+      </div>
+      <button id="connect" type="button">Show Code</button>
+      <button id="cancel" type="button" hidden>Cancel</button>
+    </section>
+    <section>
+      <h2>Added phones</h2>
+      <ul id="phones"></ul>
+    </section>
     <section>
       <h2>Anywhere, with Tailscale</h2>
       <p id="tailscale" class="address">Looking…</p>

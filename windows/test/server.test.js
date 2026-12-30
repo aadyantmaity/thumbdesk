@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { FailureLimit } from "../src/security/failure-limit.js";
 import { LIMITS, startServer } from "../src/server/http-server.js";
 import { createHandler, RequestError } from "../src/server/request-handler.js";
 import { readWebPage } from "../src/server/web-page.js";
@@ -10,11 +11,18 @@ import { WebServer } from "../src/server/web-server.js";
 const page = readWebPage(fileURLToPath(new URL("../../Web", import.meta.url)));
 const LOCAL = "127.0.0.1";
 
-const api = async (path) => {
-  if (path === "/api/broken") throw new Error("secret detail");
-  if (path === "/api/refused") throw new RequestError("wrong-key");
-  return { ok: true };
+const api = {
+  hello: async () => ({ ok: true }),
+  pair: async () => {
+    throw new RequestError("wrong-code");
+  },
+  offer: async () => {
+    throw new Error("secret detail");
+  },
 };
+const limit = new FailureLimit();
+const OFFER = JSON.stringify({ challenge: "c", id: "i", sdp: "v=0\r\nm=video 9\r\n", proof: "p" });
+const PAIR = JSON.stringify({ challenge: "c", key: "k", name: "n", proof: "p" });
 
 /** A running server with the real handler. */
 async function serve(t, limits = LIMITS) {
@@ -22,7 +30,7 @@ async function serve(t, limits = LIMITS) {
   const server = await startServer({ address: LOCAL, port: 0, limits, handle: (request) => handle(request) });
   t.after(() => server.stop());
   const host = `${LOCAL}:${server.port}`;
-  handle = createHandler({ page, host, api });
+  handle = createHandler({ page, host, api, limit });
   return { port: server.port, host };
 }
 
@@ -94,10 +102,10 @@ test("other sites and names are refused", async (t) => {
 
 test("the reason is passed on, but not the details", async (t) => {
   const { port, host } = await serve(t);
-  const refused = await raw(port, post(host, { path: "/api/refused" }));
+  const refused = await raw(port, post(host, { path: "/api/pair", body: PAIR }));
   assert.equal(status(refused), 403);
-  assert.ok(refused.endsWith('{"error":"wrong-key"}'));
-  const broken = await raw(port, post(host, { path: "/api/broken" }));
+  assert.ok(refused.endsWith('{"error":"wrong-code"}'));
+  const broken = await raw(port, post(host, { path: "/api/offer", body: OFFER }));
   assert.equal(status(broken), 500);
   assert.ok(broken.endsWith('{"error":"failed"}') && !broken.includes("secret"));
 });
@@ -148,7 +156,7 @@ test("never listens on all addresses, or on a name", async () => {
 });
 
 test("the server follows the addresses and keeps its port", async (t) => {
-  const make = (host) => createHandler({ page, host, api });
+  const make = (host) => createHandler({ page, host, api, limit });
   const first = new WebServer({ preferredPort: 48765, makeHandler: make });
   const second = new WebServer({ preferredPort: 48765, makeHandler: make });
   t.after(() => Promise.all([first.stop(), second.stop()]));
