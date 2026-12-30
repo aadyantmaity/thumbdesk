@@ -7,6 +7,7 @@ import { PictureChoice, StartRate } from "./picture-choice.js";
 export const CONNECT_LIMIT = 15000;
 // Wi-Fi can drop out for a moment, so wait before giving up.
 export const DISCONNECT_LIMIT = 6000;
+const MOUSE = ["to", "by", "click", "press", "release", "scroll", "alive"];
 
 /**
  * `openPeer({ startMbps, onEvent })` returns `{ answer(sdp, address), send(text), apply(settings),
@@ -21,8 +22,9 @@ export class Sessions {
   #startRate = new StartRate();
   #isLocked = false;
 
-  constructor({ openPeer, phones, onChange = () => {} }) {
-    Object.assign(this, { openPeer, phones, onChange });
+  /** `mouse` is a `MouseController`. */
+  constructor({ openPeer, phones, mouse, onChange = () => {} }) {
+    Object.assign(this, { openPeer, phones, mouse, onChange });
   }
 
   get connectedPhoneId() {
@@ -75,6 +77,7 @@ export class Sessions {
 
   setLocked(isLocked) {
     this.#isLocked = isLocked;
+    if (isLocked) this.#letGo();
     this.#sendStatus(this.#current);
   }
 
@@ -82,8 +85,8 @@ export class Sessions {
     if (session !== this.#current) return;
     if (event.type === "state") return this.#changed(session, event.state);
     if (event.type === "open") {
-      // Touches and typing do nothing until the next steps.
-      this.#send(session, { t: "control", allowed: false });
+      // Windows needs no permission for this.
+      this.#send(session, { t: "control", allowed: true });
       this.#sendStatus(session);
       if (session.picture) this.#send(session, session.picture);
     } else if (event.type === "message") {
@@ -101,7 +104,12 @@ export class Sessions {
   }
 
   #read(session, message) {
-    if (message.t === "ping") this.#send(session, { t: "pong" });
+    if (MOUSE.includes(message.t)) {
+      if (!session.isConnected) return;
+      this.mouse.handle(message);
+      // The phone keeps the pointer in view.
+      if (message.t === "by") this.#send(session, { t: "cursor", ...this.mouse.position });
+    } else if (message.t === "ping") this.#send(session, { t: "pong" });
     else if (message.t === "mode" && message.mode !== session.choice.mode) {
       session.choice = new PictureChoice(message.mode);
       if (!session.isComparing) session.peer.apply(session.choice.settings);
@@ -135,9 +143,15 @@ export class Sessions {
     if (!session) return;
     this.#current = null;
     clearTimeout(session.timer);
+    this.#letGo();
     // The phone decides from this whether to come back by itself.
     session.peer.close(JSON.stringify({ v: 1, t: "bye", why: reason }));
     this.onChange();
+  }
+
+  /** Nothing may stay pressed when the phone is gone. */
+  #letGo() {
+    this.mouse.release();
   }
 
   #sendStatus(session) {

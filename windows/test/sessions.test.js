@@ -6,7 +6,14 @@ import { CONNECT_LIMIT, DISCONNECT_LIMIT, Sessions } from "../src/stream/session
 function make({ isSlow = false } = {}) {
   const peers = [];
   const known = new Set(["phone", "other"]);
+  const input = [];
+  const mouse = {
+    handle: (message) => input.push(message.t),
+    release: () => input.push("let go"),
+    position: { x: 0.5, y: 0.25 },
+  };
   const sessions = new Sessions({
+    mouse,
     phones: { keyOf: (id) => (known.has(id) ? Buffer.alloc(32) : undefined), markUsed() {} },
     openPeer({ onEvent }) {
       const peer = {
@@ -26,7 +33,7 @@ function make({ isSlow = false } = {}) {
   });
   const join = (phoneId = "phone", { address = "100.64.0.1", isOnTailscale = true } = {}) =>
     sessions.connect({ phoneId, sdp: "v=0", address, sender: "100.64.0.2", isOnTailscale });
-  return { sessions, peers, known, join };
+  return { sessions, peers, known, join, input };
 }
 
 const say = (peer, fields) => peer.emit({ type: "message", data: JSON.stringify({ v: 1, ...fields }) });
@@ -42,7 +49,7 @@ test("the phone is told what it needs when the channel opens, and gets an answer
   peer.emit({ type: "open" });
   say(peer, { t: "ping" });
   assert.deepEqual(peer.sent.map((one) => one.t), ["picture", "control", "status", "picture", "pong"]);
-  assert.deepEqual(peer.sent[1], { v: 1, t: "control", allowed: false });
+  assert.deepEqual(peer.sent[1], { v: 1, t: "control", allowed: true });
   assert.deepEqual(peer.sent[0], { v: 1, t: "picture", width: 1920, height: 1200, x: 0, y: 0, w: 1, h: 1, shape: 1.6, display: 7 });
   sessions.setLocked(true);
   assert.deepEqual(peer.sent.at(-1), { v: 1, t: "status", locked: true, dark: false });
@@ -129,4 +136,21 @@ test("a connection that never comes, or stays gone, is given up", async (t) => {
   peers[1].emit({ type: "state", state: "disconnected" });
   t.mock.timers.tick(DISCONNECT_LIMIT);
   assert.equal(sessions.connectedPhoneId, null);
+});
+
+test("only a connected phone controls the mouse, and nothing stays pressed", async () => {
+  const { sessions, peers, join, input } = make();
+  await join();
+  const [peer] = peers;
+  say(peer, { t: "click", b: "left", n: 1 });
+  assert.deepEqual(input, [], "not before the connection is there");
+  peer.emit({ type: "state", state: "connected" });
+  say(peer, { t: "press" });
+  say(peer, { t: "by", x: 0.1, y: 0 });
+  assert.deepEqual(peer.sent.at(-1), { v: 1, t: "cursor", x: 0.5, y: 0.25 });
+  sessions.setLocked(true);
+  sessions.remove("phone");
+  assert.deepEqual(input, ["press", "by", "let go", "let go"]);
+  say(peer, { t: "click", b: "left", n: 1 });
+  assert.equal(input.length, 4, "a removed phone controls nothing");
 });
