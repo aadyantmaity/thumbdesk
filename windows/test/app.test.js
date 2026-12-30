@@ -34,7 +34,7 @@ async function evaluate(address, expression) {
       socket.onopen = resolve;
       socket.onerror = reject;
     });
-    socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+    socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }));
     const message = await new Promise((resolve) => (socket.onmessage = resolve));
     return JSON.parse(message.data).result.result.value;
   } finally {
@@ -42,11 +42,9 @@ async function evaluate(address, expression) {
   }
 }
 
-/** Starts the app with its settings in `folder`, and returns ways to look into its window. */
-async function start(running, folder) {
-  const app = spawn(electron, [root, "--remote-debugging-port=0", `--user-data-dir=${folder}`], {
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+/** Starts an Electron app, and returns ways to look into its window. */
+async function launch(running, args, isItsPage) {
+  const app = spawn(electron, [...args, "--remote-debugging-port=0"], { stdio: ["ignore", "ignore", "pipe"] });
   const gone = new Promise((done) => app.on("close", done));
   let log = "";
   app.stderr.on("data", (part) => (log += part));
@@ -57,16 +55,22 @@ async function start(running, folder) {
   running.push(stop);
   const debugging = await until(async () => /DevTools listening on ws:\/\/([^/]+)/.exec(log)?.[1]);
   const target = await until(async () =>
-    (await (await fetch(`http://${debugging}/json`)).json()).find((one) => one.url.endsWith("/ui/index.html")),
+    (await (await fetch(`http://${debugging}/json`)).json()).find((one) => isItsPage(one.url)),
   );
   const run = (expression) => evaluate(target.webSocketDebuggerUrl, expression);
   const read = (selector) => run(`document.querySelector("${selector}").textContent`);
   const press = (selector) => run(`document.querySelector("${selector}").click()`);
+  return { run, read, press, stop };
+}
+
+/** Starts Thumbdesk with its settings in `folder`. */
+async function start(running, folder) {
+  const window = await launch(running, [root, `--user-data-dir=${folder}`], (url) => url.endsWith("/ui/index.html"));
   const address = await until(async () => {
-    const text = await read("#tailscale");
+    const text = await window.read("#tailscale");
     return text !== "Looking…" && text;
   });
-  return { run, read, press, address, stop };
+  return { ...window, address };
 }
 
 /** What the phone does, with its own code from `Web/`. */
@@ -120,9 +124,68 @@ test("the app serves the page, pairs a phone, remembers it and removes it", { ti
 
   const second = await start(running, folder);
   assert.match(await second.read("#phones"), /^iPhoneAdded /);
-  // The key still works. Only the screen is missing until step 3.
-  await assert.rejects(phoneAt(second.address).connect(phone), { code: "failed" });
+  // The key still works, and only the made-up offer is refused.
+  await assert.rejects(phoneAt(second.address).connect(phone), { code: "malformed" });
   await second.press("#phones button");
   await until(async () => (await second.read("#phones")) === "None yet.");
   await assert.rejects(phoneAt(second.address).connect(phone), { code: "wrong-key" });
+});
+
+test("the real phone page shows the laptop's screen, stays connected and hears goodbye", { timeout: 90000 }, async (t) => {
+  if (!tailscaleAddresses(networkInterfaces()).length) return t.skip("Tailscale is off");
+  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-app-"));
+  const running = [];
+  t.after(async () => {
+    await Promise.all(running.map((stop) => stop()));
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  const laptop = await start(running, join(folder, "laptop"));
+  const phonePage = fileURLToPath(new URL("phone", import.meta.url));
+  const phone = await launch(
+    running, [phonePage, `--user-data-dir=${join(folder, "phone")}`, `--page=${laptop.address}`],
+    (url) => url.startsWith(laptop.address),
+  );
+  const video = (what) => phone.run(`document.querySelector("#screen").${what}`);
+  const isShowing = () => phone.run(`document.querySelector("#notice").hidden`);
+
+  await laptop.press("#connect");
+  const code = await until(async () => /^\d{4}$/.exec(await laptop.read("#code"))?.[0]);
+  await until(() => phone.run(`!document.querySelector("#code").hidden`));
+  await phone.run(`const field = document.querySelector("#code");
+    field.value = "${code}"; field.dispatchEvent(new Event("input"))`);
+
+  await until(async () => (await video("videoWidth")) > 0 && (await isShowing()));
+  assert.ok((await video("videoWidth")) >= 960);
+  await until(async () => (await laptop.read("#watching-text")) === "Browser is watching your screen.");
+  // Longer than the page waits for an answer before it gives up.
+  await pause(9000);
+  assert.ok(await isShowing(), await phone.read("#message"));
+
+  await laptop.press("#disconnect");
+  await until(async () => (await phone.read("#message")) === "Your Mac ended the connection.");
+  // What the laptop answers to an offer like Safari's: only the address the phone came in on, which
+  // is the Tailscale one, and only H.264.
+  const answer = await phone.run(`(async () => {
+    const { askHello, requestAnswer, waitForGathering } = await import("/js/rtc.js");
+    const { savedPhone } = await import("/js/pairing.js");
+    const pc = new RTCPeerConnection();
+    pc.createDataChannel("control");
+    pc.addTransceiver("video", { direction: "recvonly" });
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitForGathering(pc);
+    const sdp = await requestAnswer(await askHello(), savedPhone.read(), pc.localDescription.sdp);
+    pc.close();
+    return sdp;
+  })()`);
+  const candidates = answer.split("\r\n").filter((line) => line.startsWith("a=candidate:"));
+  assert.ok(candidates.length, "the Tailscale adapter is offered");
+  for (const line of candidates) assert.equal(line.split(" ")[4], new URL(laptop.address).hostname);
+  assert.match(answer, /a=rtpmap:\d+ H264/);
+  assert.doesNotMatch(answer, /VP8|VP9|AV1/);
+
+  await phone.press("#action");
+  await until(isShowing);
+
+  await laptop.press("#phones button");
+  await until(async () => (await phone.read("#message")).startsWith("This phone was removed"));
 });

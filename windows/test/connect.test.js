@@ -23,7 +23,9 @@ async function serve(t) {
   const phones = new PhoneList({ store: { load: () => saved, save: (text) => (saved = text) } });
   const desk = new PairingDesk();
   const served = { isOn: true };
-  const api = createHost({ handshake: new Handshake(), desk, phones, isServed: () => served.isOn });
+  // Stands in for the screen. The app test uses the real one.
+  const connect = async () => "v=0 answer";
+  const api = createHost({ handshake: new Handshake(), desk, phones, isServed: () => served.isOn, connect });
   const limit = new FailureLimit();
   let handle;
   const server = await startServer({ address: "127.0.0.1", port: 0, handle: (request) => handle(request) });
@@ -52,8 +54,8 @@ test("a wrong code is refused, the right one adds the phone, and its key is acce
   const phone = await pair(desk.code, "iPhone", asker, host);
   assert.equal(phones.phones[0].id, phone.id);
   assert.equal(desk.stage, "added");
-  // The proof is accepted, and only the screen is missing until step 3.
-  await assert.rejects(connect(laptop, phone), code("failed"));
+  // The phone's own check of the answer passes.
+  assert.equal(await connect(laptop, phone), "v=0 answer");
   await assert.rejects(connect(laptop, { ...phone, key: "A".repeat(43) }), code("wrong-key"));
   phones.remove(phone.id);
   await assert.rejects(connect(laptop, phone), code("wrong-key"));

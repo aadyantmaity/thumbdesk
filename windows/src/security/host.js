@@ -1,8 +1,12 @@
 // What a phone can ask for over the web server, like the first half of `PhoneHost.swift`.
 import { RequestError } from "../server/request-handler.js";
+import { answerOffer } from "./handshake.js";
 
-/** `isServed(host)` says whether this address is still one that phones may use. */
-export function createHost({ handshake, desk, phones, isServed }) {
+/**
+ * `isServed(host)` says whether this address is still one that phones may use.
+ * `connect(phoneId, sdp, host, sender)` answers an approved phone's offer.
+ */
+export function createHost({ handshake, desk, phones, isServed, connect }) {
   return {
     async hello() {
       return handshake.hello();
@@ -21,14 +25,13 @@ export function createHost({ handshake, desk, phones, isServed }) {
       }
     },
 
-    async offer(request, host) {
+    async offer(request, host, sender) {
       if (!isServed(host)) throw new RequestError("failed");
       // Saying that the key is wrong would make the phone ask for a new code.
       if (!phones.canBeRead) throw new RequestError("failed");
-      handshake.accept(request, phones.keyOf(request.id), host);
-      phones.markUsed(request.id);
-      // The screen comes in step 3.
-      throw new RequestError("failed");
+      const key = phones.keyOf(request.id);
+      handshake.accept(request, key, host);
+      return answerOffer(await connect(request.id, request.sdp, host, sender), request, key);
     },
   };
 }

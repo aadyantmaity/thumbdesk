@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld("thumbdesk", {
   allowWifi: (isAllowed) => ipcRenderer.invoke("allow-wifi", isAllowed),
   startPairing: () => ipcRenderer.invoke("pair-start"),
   stopPairing: () => ipcRenderer.invoke("pair-stop"),
+  disconnect: () => ipcRenderer.invoke("disconnect"),
   removePhone: (id) => ipcRenderer.invoke("remove-phone", id),
 });

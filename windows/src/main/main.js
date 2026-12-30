@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, powerMonitor, powerSaveBlocker } from "electron";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,9 +11,11 @@ import { PhoneList } from "../security/phone-list.js";
 import { isTailscale } from "../server/addresses.js";
 import { NetworkAccess } from "../server/network-access.js";
 import { createHandler } from "../server/request-handler.js";
+import { Sessions } from "../stream/sessions.js";
 import { watchAdapters } from "../server/windows-adapters.js";
 import { readWebPage } from "../server/web-page.js";
 import { WebServer } from "../server/web-server.js";
+import { createPeerWindow } from "./peer-window.js";
 import { phoneStore } from "./phone-store.js";
 import { settingsStore } from "./settings.js";
 
@@ -25,6 +27,13 @@ let adapters;
 let server;
 let timer;
 let codeTimer;
+let disconnect = () => {};
+
+// Chromium hides local addresses behind names that only work on the same network, never over
+// Tailscale. And it asks the phone to show each picture at once, instead of holding it back to even
+// out the motion, as `PinnedWebRTCOptions` does on the Mac.
+app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
+app.commandLine.appendSwitch("force-fieldtrials", "WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/");
 
 async function start() {
   const page = readWebPage(join(here, "../../../Web"));
@@ -40,6 +49,7 @@ async function start() {
     pairing: { stage: desk.stage, code: desk.code, name: desk.name, ...invitation() },
     // Never the keys.
     phones: phones.phones.map(({ id, name, added, lastUsed }) => ({ id, name, added, lastUsed })),
+    watching: phones.phones.find((one) => one.id === sessions.connectedPhoneId)?.name ?? null,
     problem: !phones.canBeRead
       ? "The list of phones can’t be read."
       : phones.hasSaveProblem ? "The list of phones could not be saved." : null,
@@ -59,17 +69,43 @@ async function start() {
     store: phoneStore(join(app.getPath("userData"), "phones.bin")),
     onChange: () => phones && tell(),
   });
+  let blocker = null;
+  const sessions = new Sessions({
+    openPeer: await createPeerWindow(),
+    phones,
+    onChange() {
+      const isWatched = sessions.connectedPhoneId !== null;
+      if (isWatched) {
+        // Nobody is about to enter the code any more. And the screen must stay on to be seen.
+        desk.close();
+        blocker ??= powerSaveBlocker.start("prevent-display-sleep");
+      } else if (blocker !== null) {
+        powerSaveBlocker.stop(blocker);
+        blocker = null;
+      }
+      tell();
+    },
+  });
+  powerMonitor.on("suspend", () => sessions.disconnect("asleep"));
+  powerMonitor.on("lock-screen", () => sessions.setLocked(true));
+  powerMonitor.on("unlock-screen", () => sessions.setLocked(false));
+  disconnect = () => sessions.disconnect();
   const limit = new FailureLimit();
   const api = createHost({
     handshake: new Handshake(),
     desk,
     phones,
     isServed: (host) => server.addresses.includes(host.split(":")[0]),
+    connect(phoneId, sdp, host, sender) {
+      const address = host.split(":")[0];
+      return sessions.connect({ phoneId, sdp, address, sender, isOnTailscale: isTailscale(address) });
+    },
   });
   server = new WebServer({ makeHandler: (host) => createHandler({ page, host, api, limit }) });
   codeTimer = setInterval(() => desk.tick(), 1000);
   async function update() {
     await server.listen(networks.addresses());
+    sessions.served(server.addresses);
     const url = (ip) => (ip ? `http://${ip}:${server.port}` : null);
     shown = {
       tailscale: url(server.addresses.find(isTailscale)),
@@ -91,8 +127,11 @@ async function start() {
   ipcMain.handle("pair-start", (event) => isOurs(event) && desk.open());
   ipcMain.handle("pair-stop", (event) => isOurs(event) && desk.close());
   ipcMain.handle("remove-phone", (event, id) => {
-    if (isOurs(event) && typeof id === "string") phones.remove(id);
+    if (!isOurs(event) || typeof id !== "string") return;
+    phones.remove(id);
+    sessions.remove(id);
   });
+  ipcMain.handle("disconnect", (event) => isOurs(event) && sessions.disconnect());
 
   adapters = watchAdapters(update);
   // Tailscale coming and going shows up here, without waiting for Windows to report.
@@ -112,6 +151,12 @@ function openWindow() {
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.loadFile(windowFile);
+  // There is no tray icon yet, so closing the window ends Thumbdesk, after saying goodbye. The
+  // hidden window would keep it running.
+  window.on("closed", () => {
+    disconnect();
+    setTimeout(() => app.quit(), 400);
+  });
 }
 
 // Two copies would fight over the port.
@@ -121,8 +166,6 @@ else {
     window?.restore();
     window?.focus();
   });
-  // There is no tray icon yet, so closing the window ends Thumbdesk.
-  app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => {
     clearInterval(timer);
     clearInterval(codeTimer);

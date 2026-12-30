@@ -167,6 +167,8 @@ publisher" when you run it.
 - **Admin windows and security prompts** (UAC) ignore the phone's clicks and keys. Running Thumbdesk
   as administrator would change that for admin windows, but I advise against it.
 - **The lock screen** cannot be seen or unlocked. After Lock, you sign in at the laptop.
+- **Video is encoded on the processor** (H.264 by OpenH264). Step 3 could not get Chromium to use the
+  graphics chip.
 - **A sleeping laptop** cannot be woken.
 - **Left out for now:** sound, the volume slider, the delay test (hidden on Windows), zooming in to
   where you type, and re-capturing the zoomed part for extra sharpness. Pinch zoom works, but small
