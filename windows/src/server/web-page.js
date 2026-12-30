@@ -1,0 +1,26 @@
+// The phone page from `Web/`, read once at launch. Only these files can ever be served.
+import { readdirSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".png": "image/png",
+};
+
+/** A map from path to `{ type, body }`. The same files as `WebPage.swift` serves. */
+export function readWebPage(directory) {
+  const files = new Map();
+  const add = (path) => {
+    const type = TYPES[extname(path)];
+    if (type) files.set(`/${path}`, { type, body: readFileSync(join(directory, path)) });
+  };
+  add("index.html");
+  add("icon.png");
+  for (const folder of ["css", "js"]) {
+    for (const name of readdirSync(join(directory, folder))) add(`${folder}/${name}`);
+  }
+  files.set("/", files.get("/index.html"));
+  return files;
+}

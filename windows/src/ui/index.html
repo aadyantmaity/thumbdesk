@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+    <title>Thumbdesk</title>
+    <link rel="stylesheet" href="window.css">
+    <script type="module" src="window.js"></script>
+  </head>
+  <body>
+    <h1>Thumbdesk</h1>
+    <section>
+      <h2>Anywhere, with Tailscale</h2>
+      <p id="tailscale" class="address">Looking…</p>
+      <p>Open this address in Safari on your iPhone. Tailscale must be on, on both devices.</p>
+    </section>
+    <section>
+      <h2>Over your Wi-Fi</h2>
+      <label><input id="wifi" type="checkbox" disabled> Use my Wi-Fi</label>
+      <p id="wifi-address" class="address" hidden></p>
+      <p id="wifi-state" role="status"></p>
+      <p class="warning">Only on Wi-Fi you trust. The page is not encrypted there. Someone on that Wi-Fi with the right skills could change it and control your laptop. Don’t use this on shared, campus or public Wi-Fi.</p>
+    </section>
+  </body>
+</html>

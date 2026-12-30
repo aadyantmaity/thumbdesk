@@ -1,0 +1,18 @@
+{
+  "name": "thumbdesk-windows",
+  "productName": "Thumbdesk",
+  "version": "0.4.3",
+  "private": true,
+  "license": "MIT",
+  "description": "See and control your Windows laptop from your iPhone.",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "postinstall": "install-electron",
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}
