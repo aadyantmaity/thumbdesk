@@ -94,8 +94,7 @@ struct MouseTests {
 
     @Test func slowScrollingAddsUp() {
         // A quarter of a point at a time.
-        mac.display.size.height = 512
-        for _ in 0..<8 { mac.mouse.handle(.scroll(CGVector(dx: 0, dy: -0.25 / 512))) }
+        for _ in 0..<8 { mac.mouse.handle(.scroll(CGVector(dx: 0, dy: -0.25))) }
         #expect(mac.events == [.scroll(x: 0, y: -1), .scroll(x: 0, y: -1)])
     }
 
@@ -155,7 +154,7 @@ struct MouseTests {
         }
         #expect(try read(#""to","x":0.5,"y":1"#) == .mouse(.moveTo(CGPoint(x: 0.5, y: 1))))
         #expect(try read(#""by","x":-0.5,"y":0.25"#) == .mouse(.moveBy(CGVector(dx: -0.5, dy: 0.25))))
-        #expect(try read(#""scroll","x":0,"y":0.1"#) == .mouse(.scroll(CGVector(dx: 0, dy: 0.1))))
+        #expect(try read(#""scroll","x":0,"y":40.5"#) == .mouse(.scroll(CGVector(dx: 0, dy: 40.5))))
         #expect(try read(#""click","b":"right","n":1"#) == .mouse(.click(.right, count: 1, at: nil)))
         #expect(
             try read(#""click","b":"left","n":2,"x":0,"y":0"#)
@@ -165,7 +164,7 @@ struct MouseTests {
         #expect(try read(#""alive""#) == .mouse(.stillHere))
         for bad in [
             #""to""#, #""to","x":0.5"#, #""to","x":1.1,"y":0"#, #""to","x":"0","y":0"#,
-            #""by","x":2,"y":0"#, #""by","x":1e999,"y":0"#, #""scroll","x":0,"y":-1.5"#,
+            #""by","x":2,"y":0"#, #""by","x":1e999,"y":0"#, #""scroll","x":0,"y":-2001"#,
             #""click""#, #""click","b":"middle","n":1"#, #""click","b":"left","n":0"#,
             #""click","b":"left","n":4"#, #""click","b":"left","n":1,"x":0.5"#,
             #""press","x":-0.1,"y":0"#,

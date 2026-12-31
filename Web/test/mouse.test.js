@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { gain, Mouse } from "../js/mouse.js";
+import { gain, Mouse, scrollGain } from "../js/mouse.js";
 import { reveal, toStage } from "../js/view.js";
 
 /** The display is 400 x 200 points on the phone. */
@@ -89,20 +89,20 @@ test("a drag holds the button, says it is still there, and lets go once", (t) =>
 
 test("the scroll direction can be reversed", (t) => {
   const { mouse, on, sent, frame } = setUp(t);
-  on.scroll({ x: 4, y: 10 });
+  on.scroll({ x: 4, y: 10, speed: 0 });
   frame();
   mouse.isScrollReversed = true;
-  on.scroll({ x: 4, y: 10 });
+  on.scroll({ x: 4, y: 10, speed: 0 });
   frame();
-  assert.deepEqual(sent, [{ t: "scroll", x: -0.01, y: -0.05 }, { t: "scroll", x: 0.01, y: 0.05 }]);
+  assert.deepEqual(sent, [{ t: "scroll", x: -4, y: -10 }, { t: "scroll", x: 4, y: 10 }]);
 });
 
 test("scrolling goes to what is under the fingers, and slows down after a throw", (t) => {
   const { on, sent, frame } = setUp(t);
   on.scrollStart({ point });
-  on.scroll({ x: 0, y: -10 });
+  on.scroll({ x: 0, y: -10, speed: 0 });
   frame();
-  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: 0.05 }]);
+  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: 10 }]);
   on.fling({ x: 0, y: -1 });
   for (let i = 0; i < 200; i++) frame();
   const thrown = sent.slice(2);
@@ -116,11 +116,27 @@ test("scrolling goes to what is under the fingers, and slows down after a throw"
   assert.ok(sent.length <= count + 1, "a touch stops the page");
 });
 
+test("slow scrolling is exact, fast goes further, and the size of the picture does not matter", (t) => {
+  const { mouse, on, sent, frame } = setUp(t);
+  mouse.screen.sizeOfDisplay = { width: 4000, height: 2000 };
+  on.scroll({ x: 0, y: -10, speed: 0.05 });
+  assert.equal(sent[0].y, 10 * scrollGain(0.05));
+  assert.ok(scrollGain(0.05) < 1.1 && scrollGain(1) === 2 && scrollGain(9) === 2.5);
+  frame(), frame();
+  on.scroll({ x: 0, y: -9000, speed: 9 });
+  assert.equal(sent.at(-1).y, 2000, "never more than the Mac accepts");
+  frame(), frame();
+  const count = sent.length;
+  on.fling({ x: 0, y: -0.2 });
+  frame(), frame();
+  assert.equal(sent.length, count, "a slow scroll stops when the fingers lift");
+});
+
 test("nothing is sent without permission, during a test, or after the connection ended", (t) => {
   const { mouse, on, sent, moves, frame, blocked } = setUp(t);
   const doEverything = () => {
     on.tap({ point, count: 1 }), on.longPress({ point }), on.holdStart({ point }), on.holdMove({ from: point, to: point, time: 1 });
-    on.holdEnd(), on.scrollStart({ point }), on.scroll({ x: 1, y: 1 }), on.fling({ x: 1, y: 1 }), frame(), frame();
+    on.holdEnd(), on.scrollStart({ point }), on.scroll({ x: 1, y: 1, speed: 1 }), on.fling({ x: 1, y: 1 }), frame(), frame();
   };
   mouse.handle({ t: "control", allowed: false });
   mouse.mode = "trackpad";

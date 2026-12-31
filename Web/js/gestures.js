@@ -39,7 +39,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /**
  * Calls `on` with: `touch()`, `tap({ point, count })`, `longPress({ point })`,
  * `move({ from, to, time })`, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
- * `scrollStart({ point })`, `scroll({ x, y })`, `fling({ x, y })` in points per millisecond,
+ * `scrollStart({ point })`, `scroll({ x, y, speed })`, `fling({ x, y })` in points per millisecond,
  * `zoom({ from, to, factor })`, and `swipe({ way, point })` with left, right or up. Returns a function that ends whatever is going on.
  */
 export function watchGestures(target, on) {
@@ -178,12 +178,12 @@ export function watchGestures(target, on) {
       on.zoom({ from: first.middle, to: next.middle, factor });
       return;
     }
-    on.scroll(step);
     // Smoothed over about 50 ms, because single steps are uneven.
     const keep = Math.exp(-time / 50);
     speed.x = speed.x * keep + (step.x / time) * (1 - keep);
     speed.y = speed.y * keep + (step.y / time) * (1 - keep);
     lastTime = event.timeStamp;
+    on.scroll({ ...step, speed: Math.hypot(speed.x, speed.y) });
   });
 
   target.addEventListener("pointerup", (event) => {

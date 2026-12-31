@@ -1,12 +1,22 @@
 /** Below this speed, in points per millisecond, thrown pages stop. */
 const FLING_END = 0.02;
 const FLING_SLOWDOWN = 325;
+/** Slower than this, lifting the fingers just stops. */
+const FLING_START = 0.25;
+/** The Mac refuses more pixels than this at once. */
+const SCROLL_LIMIT = 2000;
 /** The Mac lets go of the button if it hears nothing for 3 seconds. */
 const STILL_HERE = 1000;
 
 /** How far the cursor goes for a finger movement. Slow is exact, fast is far. From Couchpad. */
 export function gain(speed) {
   return 1.6 * (0.4 + 1.2 * Math.min(speed, 2.5));
+}
+
+/** How many pixels the Mac scrolls for each point of a finger. It does not depend on the size of the picture,
+ * which is about four times smaller than the Mac's screen on an upright iPhone. */
+export function scrollGain(speed) {
+  return 1 + Math.min(speed, 1.5);
 }
 
 /**
@@ -162,19 +172,18 @@ export class Mouse {
     this.onSwipe();
   }
 
-  #scroll({ x, y }) {
+  #scroll({ x, y, speed }) {
     if (!this.#isOn) return;
-    const size = this.screen.sizeOfDisplay;
     const scroll = this.#pending?.scroll ?? { x: 0, y: 0 };
-    const way = this.isScrollReversed ? 1 : -1;
+    const factor = scrollGain(speed) * (this.isScrollReversed ? 1 : -1);
     this.#queue({
       ...this.#pending,
-      scroll: { x: scroll.x + (way * x) / size.width, y: scroll.y + (way * y) / size.height },
+      scroll: { x: scroll.x + factor * x, y: scroll.y + factor * y },
     });
   }
 
   #startFling(speed) {
-    if (!this.#isOn || Math.hypot(speed.x, speed.y) < 0.1) return;
+    if (!this.#isOn || Math.hypot(speed.x, speed.y) < FLING_START) return;
     const fling = { ...speed };
     this.#fling = fling;
     let last = this.frames.performance.now();
@@ -182,7 +191,7 @@ export class Mouse {
       if (this.#fling !== fling || !this.#isOn) return;
       const time = Math.min(50, Math.max(0, now - last));
       last = now;
-      this.#scroll({ x: fling.x * time, y: fling.y * time });
+      this.#scroll({ x: fling.x * time, y: fling.y * time, speed: Math.hypot(fling.x, fling.y) });
       const slow = Math.exp(-time / FLING_SLOWDOWN);
       fling.x *= slow;
       fling.y *= slow;
@@ -210,9 +219,9 @@ export class Mouse {
     const pending = this.#pending;
     this.#pending = null;
     if (!pending) return;
-    const limit = ({ x, y }) => ({ x: Math.min(1, Math.max(-1, x)), y: Math.min(1, Math.max(-1, y)) });
+    const limit = ({ x, y }, most) => ({ x: Math.min(most, Math.max(-most, x)), y: Math.min(most, Math.max(-most, y)) });
     if (pending.to) this.send({ t: "to", ...pending.to });
-    if (pending.by) this.send({ t: "by", ...limit(pending.by) });
-    if (pending.scroll) this.send({ t: "scroll", ...limit(pending.scroll) });
+    if (pending.by) this.send({ t: "by", ...limit(pending.by, 1) });
+    if (pending.scroll) this.send({ t: "scroll", ...limit(pending.scroll, SCROLL_LIMIT) });
   }
 }
