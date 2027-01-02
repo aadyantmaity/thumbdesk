@@ -230,7 +230,8 @@ body {
 }
 
 #keys [data-key="esc"],
-#keys [data-key="tab"] {
+#keys [data-key="tab"],
+[data-host="windows"] #keys [data-mod] {
   font-size: 15px;
 }
 

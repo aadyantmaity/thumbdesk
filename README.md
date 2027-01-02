@@ -49,6 +49,35 @@ Your whole iPhone screen works like a trackpad. That is **Trackpad** mode, and i
 
 You can see this again in Lapkite: click its icon on your Mac, then **How to Use…**. On your iPhone, it is in Settings.
 
+## Windows
+
+A Windows laptop can be the computer too. It uses the same phone page, and connects the same way. It is newer than the Mac app and has only been tried on one Windows 11 laptop.
+
+**Install.** There is no download yet, so build the installer yourself with Node.js 22 or later:
+
+```sh
+cd windows
+npm install
+npm run dist
+```
+
+Then run `windows/dist/Lapkite-Setup-….exe` at the laptop. The installer is not signed, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**. It asks for an administrator, to add a firewall rule that lets in only Tailscale and your local network.
+
+**Connect.** In Lapkite on the laptop, choose **Show Code**, scan the QR code with your iPhone and enter the code. Closing the window keeps Lapkite running by the clock. **Start with Windows** and **Stay awake while plugged in** are in its window.
+
+**What differs from the Mac**
+
+- The page starts in **Direct** mode, and one finger scrolls. Hold and then slide to drag, for example a scroll bar.
+- The keys are Win, Alt, Ctrl and Shift. Three fingers up opens Task View.
+- Windows ignores the phone over programs that run as administrator, over security prompts and on the lock screen. After **Lock**, sign in at the laptop.
+- A sleeping laptop can't be woken.
+- There is no volume slider, and the view does not move to where you type.
+- The video is encoded by the processor.
+- A program running as you on the laptop could read the keys of added phones. Other users can't.
+- WebRTC opens short-lived ports on every network adapter while connecting. Only an added phone can use them.
+
+**Test.** `npm test` runs the tests, and `npm run test:installer` also builds the installer and tests the built app.
+
 ## Known limits
 
 - **No sound yet.** The Mac plays it, not the iPhone.

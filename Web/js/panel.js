@@ -12,8 +12,11 @@ export class Panel {
   #giveUp = () => {};
 
   #onTest;
+  #words;
 
-  constructor({ onTest }) {
+  /** `say` changes the words for a Windows laptop. */
+  constructor({ onTest, say = (text) => text }) {
+    this.#words = say;
     this.#onTest = onTest;
     $("connection").ontoggle = () => this.#measure($("connection").open);
     $("test").onclick = () =>
@@ -60,7 +63,7 @@ export class Panel {
   }
 
   #say(text) {
-    $("result").textContent = text;
+    $("result").textContent = this.#words(text);
   }
 
   async #run(work) {

@@ -20,7 +20,11 @@ import {
   saveView,
 } from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
+import { useWindowsWords, windowsWords } from "./wording.js";
 
+/** A Windows laptop marks the page that it serves. A Mac does not. */
+const isWindows = document.documentElement.dataset.host === "windows";
+const say = isWindows ? windowsWords : (text) => text;
 const video = document.querySelector("#screen");
 const notice = document.querySelector("#notice");
 const message = document.querySelector("#message");
@@ -105,6 +109,7 @@ function explainPermission() {
 }
 const endGesture = watchGestures(stage, mouse.gestures);
 const panel = new Panel({
+  say,
   onTest(isRunning) {
     endGesture();
     mouse.isPaused = keyboard.isPaused = isRunning;
@@ -121,7 +126,7 @@ let phone = savedPhone.read();
 
 let hintTimer;
 function showHint(text, time = 5000) {
-  hint.textContent = text;
+  hint.textContent = say(text);
   hint.hidden = false;
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => (hint.hidden = true), time);
@@ -157,7 +162,10 @@ for (const button of modeButtons) {
     guide.offer(button.dataset.mode);
   };
 }
-setMode(savedMode());
+// On Windows, the screen works like a touchscreen, unless somebody chose the trackpad.
+mouse.isTouchLike = isWindows;
+setMode(savedMode(isWindows ? "direct" : "trackpad"));
+if (isWindows) useWindowsWords(document);
 
 let quality = savedQuality();
 const qualityButtons = document.querySelectorAll("#qualities button");
@@ -187,7 +195,7 @@ entry.addEventListener("input", () => {
 function show(text, { button, onPress, asksCode = false } = {}) {
   entry.hidden = !asksCode;
   entry.value = "";
-  message.textContent = text;
+  message.textContent = say(text);
   action.hidden = !button;
   action.textContent = button ?? "";
   action.onclick = onPress ?? null;

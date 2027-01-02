@@ -16,6 +16,7 @@ export class Screen {
   #view = WHOLE;
   #stage = { width: 1, height: 1 };
   #shape = 1.6;
+  #across;
   /** The Mac's number for the display in the picture. */
   #display;
   /** What pictures of each size show, as "1920x1248" → region. The Mac announces every size. */
@@ -45,6 +46,15 @@ export class Screen {
 
   get region() {
     return this.#region;
+  }
+
+  get isZoomed() {
+    return this.#view.zoom > 1;
+  }
+
+  /** How many pixels wide the display itself is. Only a Windows host says. */
+  get pixelsAcross() {
+    return this.#across ?? 1920;
   }
 
   /** Size of the whole display as it appears now, in points. Most of it can be outside the stage. */
@@ -105,7 +115,8 @@ export class Screen {
   /** The Mac says which part of the display pictures of one size show. */
   handle(message) {
     if (message.t !== "picture") return;
-    const { width, height, x, y, w, h, shape, display } = message;
+    const { width, height, x, y, w, h, shape, display, across } = message;
+    this.#across = across;
     const isOther = this.#display !== undefined && display !== this.#display;
     this.#display = display;
     // Nothing of the old display may stay, not even under the picture.
