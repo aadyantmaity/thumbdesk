@@ -29,7 +29,7 @@ function setUp(t) {
   const mouse = new Mouse({ screen, frames, send: (message) => sent.push(message), onBlocked: () => blocked++ });
   mouse.mode = "direct";
   mouse.handle({ t: "control", allowed: true });
-  return { mouse, on: mouse.gestures, sent, moves, frame, blocked: () => blocked };
+  return { mouse, screen, on: mouse.gestures, sent, moves, frame, blocked: () => blocked };
 }
 const point = { x: 200, y: 50 };
 
@@ -167,4 +167,50 @@ test("direct: a swipe first puts the cursor on the display that is shown", (t) =
     { t: "to", x: 0.5, y: 0.25 },
     { t: "key", key: "right", mods: ["ctrl"] },
   ]);
+});
+
+test("direct on Windows: one finger scrolls what is under it, and the page follows the finger", (t) => {
+  const { mouse, on, sent, moves, frame } = setUp(t);
+  mouse.isTouchLike = true;
+  on.touch();
+  on.move({ from: point, to: { x: 200, y: 70 }, time: 16 });
+  on.move({ from: { x: 200, y: 70 }, to: { x: 200, y: 90 }, time: 16 });
+  frame();
+  assert.deepEqual(moves, []);
+  assert.deepEqual(sent[0], { t: "to", x: 0.5, y: 0.25 }, "where the finger started");
+  const scrolled = sent.filter((one) => one.t === "scroll").reduce((sum, one) => sum + one.y, 0);
+  assert.ok(Math.abs(scrolled - 40 / 200) < 1e-9);
+  const before = sent.length;
+  on.moveEnd({ x: 0, y: 1 });
+  for (let i = 0; i < 5; i++) frame();
+  assert.ok(sent.length > before && sent.at(-1).y > 0, "it keeps going after a flick");
+  on.touch();
+  const stopped = sent.length;
+  for (let i = 0; i < 5; i++) frame();
+  assert.ok(sent.length <= stopped + 1, "a touch stops it");
+});
+
+test("direct on Windows: a zoomed picture is dragged, and two fingers follow too", (t) => {
+  const { mouse, screen, on, sent, moves, frame } = setUp(t);
+  mouse.isTouchLike = true;
+  screen.isZoomed = true;
+  on.touch();
+  on.move({ from: point, to: { x: 210, y: 50 }, time: 16 });
+  on.moveEnd({ x: 1, y: 0 });
+  frame();
+  assert.equal(moves.length, 1);
+  assert.deepEqual(sent, []);
+  on.scroll({ x: 0, y: 20 });
+  frame();
+  assert.ok(sent.at(-1).y > 0);
+});
+
+test("direct on Windows: a long press shows where it is, and waits to see whether it drags", (t) => {
+  const { mouse, on, sent, frame } = setUp(t);
+  assert.equal(on.waitsAfterLongPress(), false, "the Mac right-clicks at once");
+  mouse.isTouchLike = true;
+  assert.equal(on.waitsAfterLongPress(), true);
+  on.pressed({ point });
+  frame();
+  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }]);
 });

@@ -20,6 +20,8 @@ import {
 } from "./settings.js";
 import { setLowBuffer, SpeedTest } from "./speedtest.js";
 
+/** A Windows laptop marks the page that it serves. A Mac does not. */
+const isWindows = document.documentElement.dataset.host === "windows";
 const video = document.querySelector("#screen");
 const notice = document.querySelector("#notice");
 const message = document.querySelector("#message");
@@ -156,7 +158,16 @@ for (const button of modeButtons) {
     guide.offer(button.dataset.mode);
   };
 }
-setMode(savedMode());
+// On Windows, the screen works like a touchscreen, unless somebody chose the trackpad.
+mouse.isTouchLike = isWindows;
+setMode(savedMode(isWindows ? "direct" : "trackpad"));
+if (isWindows) {
+  for (const entry of document.querySelectorAll('#guide dl[data-guide="direct"] div')) {
+    const [gesture, does] = entry.children;
+    if (gesture.textContent === "One finger") does.textContent = "Scrolls. Drags the picture when zoomed";
+    if (gesture.textContent === "Hold") does.textContent = "Right-clicks when you lift. Slide instead to drag";
+  }
+}
 
 let quality = savedQuality();
 const qualityButtons = document.querySelectorAll("#qualities button");

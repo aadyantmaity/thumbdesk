@@ -47,6 +47,10 @@ export class Screen {
     return this.#region;
   }
 
+  get isZoomed() {
+    return this.#view.zoom > 1;
+  }
+
   /** Size of the whole display as it appears now, in points. Most of it can be outside the stage. */
   get sizeOfDisplay() {
     const { width, height } = fit(this.#stage, this.#shape);

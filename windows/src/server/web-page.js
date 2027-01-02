@@ -17,6 +17,9 @@ export function readWebPage(directory) {
     if (type) files.set(`/${path}`, { type, body: readFileSync(join(directory, path)) });
   };
   add("index.html");
+  // The page is shared with the Mac. This tells it which of the two it came from.
+  const index = files.get("/index.html");
+  index.body = Buffer.from(index.body.toString("utf8").replace('<html lang="en">', '<html lang="en" data-host="windows">'));
   add("icon.png");
   for (const folder of ["css", "js"]) {
     for (const name of readdirSync(join(directory, folder))) add(`${folder}/${name}`);

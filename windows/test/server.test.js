@@ -74,6 +74,7 @@ test("the page is served with the Mac's security headers", async (t) => {
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.match(response.headers.get("content-security-policy"), /default-src 'none'.*frame-ancestors 'none'/);
+  assert.match(await response.text(), /<html lang="en" data-host="windows">/);
   for (const path of ["/js/main.js", "/css/main.css", "/icon.png", "/?from=home"]) {
     assert.equal(status(await raw(port, request(host, { path }))), 200, path);
   }

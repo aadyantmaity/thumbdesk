@@ -176,3 +176,23 @@ test("a third finger that lands late still swipes, but not in the middle of a sc
     mock.timers.reset();
   }
 });
+
+test("when it waits after a long press, sliding drags and lifting is still a long press", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const target = new EventTarget();
+  target.getBoundingClientRect = () => ({ left: 0, top: 0 });
+  const calls = [];
+  const names = ["touch", "longPress", "pressed", "holdStart", "holdMove", "holdEnd", "tap"];
+  const on = Object.fromEntries(names.map((name) => [name, () => name !== "touch" && calls.push(name)]));
+  watchGestures(target, { ...on, waitsAfterLongPress: () => true });
+  const send = (type, x) => {
+    const event = new Event(type);
+    Object.defineProperty(event, "timeStamp", { value: 1000 });
+    target.dispatchEvent(Object.assign(event, { pointerId: 1, clientX: x, clientY: 50, button: 0, isPrimary: true }));
+  };
+  send("pointerdown", 50), mock.timers.tick(500), send("pointermove", 90), send("pointerup", 90);
+  assert.deepEqual(calls.splice(0), ["pressed", "holdStart", "holdMove", "holdEnd"]);
+  send("pointerdown", 50), mock.timers.tick(500), send("pointermove", 54), send("pointerup", 54);
+  assert.deepEqual(calls, ["pressed", "longPress"]);
+});

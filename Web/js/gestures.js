@@ -1,7 +1,8 @@
 /**
  * Turns fingers into gestures. It does not know about modes or the Mac.
  *
- * One finger: tap, double-tap, long press, move, or tap and then hold to drag.
+ * One finger: tap, double-tap, long press, move, or tap and then hold to drag. A long press can also
+ * wait, and drag if the finger slides.
  * Two fingers: scroll or zoom, whichever they do first.
  * Three fingers: one swipe left, right or up.
  *
@@ -38,13 +39,14 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * Calls `on` with: `touch()`, `tap({ point, count })`, `longPress({ point })`,
- * `move({ from, to, time })`, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
+ * `move({ from, to, time })`, `moveEnd(speed)` if it is there, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
  * `scrollStart({ point })`, `scroll({ x, y })`, `fling({ x, y })` in points per millisecond,
- * `zoom({ from, to, factor })`, and `swipe({ way, point })` with left, right or up. Returns a function that ends whatever is going on.
+ * `zoom({ from, to, factor })`, and `swipe({ way, point })` with left, right or up. If `waitsAfterLongPress()` is there and
+ * true, a long press calls `pressed({ point })`, then drags if the finger slides, and is a `longPress` if it lifts. Returns a function that ends whatever is going on.
  */
 export function watchGestures(target, on) {
   const fingers = new Map();
-  /** none, tap, move, hold, two, scroll, zoom, three, or over: wait until all fingers are up. */
+  /** none, tap, pressed, move, hold, two, scroll, zoom, three, or over: wait until all fingers are up. */
   let mode = "none";
   let start;
   let lastTime = 0;
@@ -60,6 +62,13 @@ export function watchGestures(target, on) {
   const place = (event) => {
     const box = target.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
+  };
+
+  /** How fast the fingers go, smoothed over about 50 ms, because single steps are uneven. */
+  const track = (step, time) => {
+    const keep = Math.exp(-time / 50);
+    speed.x = speed.x * keep + (step.x / time) * (1 - keep);
+    speed.y = speed.y * keep + (step.y / time) * (1 - keep);
   };
 
   const beginHold = () => {
@@ -87,7 +96,7 @@ export function watchGestures(target, on) {
     if (mode === "hold") return;
     clearTimeout(timer);
     if (fingers.size > 1) {
-      if (mode === "tap" || mode === "move") {
+      if (["tap", "pressed", "move"].includes(mode)) {
         mode = "two";
         secondAt = event.timeStamp;
         travel = { x: 0, y: 0, spread: 0 };
@@ -114,8 +123,12 @@ export function watchGestures(target, on) {
     timer = setTimeout(
       () => {
         if (before > 0) return beginHold();
-        mode = "over";
         lastTap = null;
+        if (on.waitsAfterLongPress?.()) {
+          mode = "pressed";
+          return on.pressed({ point: start });
+        }
+        mode = "over";
         on.longPress({ point: start });
       },
       before > 0 ? HOLD : LONG_PRESS,
@@ -126,6 +139,10 @@ export function watchGestures(target, on) {
     const old = fingers.get(event.pointerId);
     if (!old) return;
     const point = place(event);
+    if (mode === "pressed") {
+      if (distance(point, old) < SLIP) return;
+      beginHold();
+    }
     if (mode === "tap") {
       if (distance(point, old) < SLIP) return;
       if (before > 0) {
@@ -133,6 +150,7 @@ export function watchGestures(target, on) {
       } else {
         clearTimeout(timer);
         mode = "move";
+        speed = { x: 0, y: 0 };
         lastTap = null;
       }
     }
@@ -140,6 +158,7 @@ export function watchGestures(target, on) {
     fingers.set(event.pointerId, point);
     const time = Math.max(1, event.timeStamp - lastTime);
     if (mode === "move" || (mode === "hold" && event.pointerId === holder)) {
+      if (mode === "move") track({ x: point.x - old.x, y: point.y - old.y }, time);
       lastTime = event.timeStamp;
       on[mode === "move" ? "move" : "holdMove"]({ from: old, to: point, time });
       return;
@@ -179,10 +198,7 @@ export function watchGestures(target, on) {
       return;
     }
     on.scroll(step);
-    // Smoothed over about 50 ms, because single steps are uneven.
-    const keep = Math.exp(-time / 50);
-    speed.x = speed.x * keep + (step.x / time) * (1 - keep);
-    speed.y = speed.y * keep + (step.y / time) * (1 - keep);
+    track(step, time);
     lastTime = event.timeStamp;
   });
 
@@ -193,11 +209,15 @@ export function watchGestures(target, on) {
       const count = Math.min(before + 1, 3);
       lastTap = { time: event.timeStamp, point: start, count };
       on.tap({ point: start, count });
+    } else if (mode === "pressed") {
+      on.longPress({ point: start });
     } else if (mode === "hold") {
       if (event.pointerId !== holder) return;
       on.holdEnd();
     } else if (mode === "scroll" && event.timeStamp - lastTime < FLING_REST) {
       on.fling(speed);
+    } else if (mode === "move" && event.timeStamp - lastTime < FLING_REST) {
+      on.moveEnd?.(speed);
     }
     mode = fingers.size > 0 ? "over" : "none";
   });

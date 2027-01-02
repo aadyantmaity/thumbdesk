@@ -12,13 +12,19 @@ export function gain(speed) {
 /**
  * Turns gestures into messages for the Mac.
  *
- * - "direct": tap where you want to click. One finger drags the picture.
+ * - "direct": tap where you want to click. One finger drags the picture. With `isTouchLike`, it
+ *   scrolls like on a phone instead, and drags the picture only while that is zoomed in. Holding and
+ *   then sliding drags, for scroll bars and the edges of panels.
  * - "trackpad": one finger moves the cursor, from anywhere.
  */
 export class Mouse {
   mode = "trackpad";
   /** The user chose the normal direction by feel. This turns it around. */
   isScrollReversed = false;
+  /** True for a Windows laptop. */
+  isTouchLike = false;
+  /** Whether this one-finger slide scrolls. */
+  #isSwiping = false;
   /** False until the Mac says that it may control the mouse. */
   isAllowed = false;
   isPaused = false;
@@ -41,10 +47,16 @@ export class Mouse {
   /** What `watchGestures` calls. */
   get gestures() {
     return {
-      touch: () => (this.#fling = null),
+      touch: () => {
+        this.#fling = null;
+        this.#isSwiping = false;
+      },
       tap: ({ point, count }) => this.#click("left", point, count),
       longPress: ({ point }) => this.#click("right", point, 1),
+      waitsAfterLongPress: () => this.#scrollsLikeAPhone && this.#isOn,
+      pressed: ({ point }) => this.#pointAt(point),
       move: (step) => this.#move(step),
+      moveEnd: (speed) => this.#isSwiping && this.#startFling(speed),
       holdStart: ({ point }) => this.#press(point),
       holdMove: (step) => this.#drag(step),
       holdEnd: () => this.release(),
@@ -101,6 +113,12 @@ export class Mouse {
     this.onPress();
   }
 
+  /** Puts the cursor there, so that the laptop shows what a slide would drag. */
+  #pointAt(point) {
+    const target = this.screen.positionAt(point);
+    if (target) this.#queue({ ...this.#pending, to: target });
+  }
+
   #press(point) {
     if (this.isPaused) return;
     if (!this.isAllowed) return this.onBlocked();
@@ -118,7 +136,26 @@ export class Mouse {
     if (this.mode === "trackpad" && this.#isOn) return this.#moveCursor(step);
     if (this.isPaused) return;
     // Without permission there is no cursor to move, so the finger drags the picture in both modes.
+    if (this.#swipeToScroll(step)) return;
     this.screen.move({ from: step.from, to: step.to, factor: 1 });
+  }
+
+  get #scrollsLikeAPhone() {
+    return this.isTouchLike && this.mode === "direct";
+  }
+
+  /** Scrolls what is under the finger. False if the finger should drag the picture instead. */
+  #swipeToScroll({ from, to }) {
+    if (!this.#scrollsLikeAPhone || !this.isAllowed) return false;
+    if (!this.#isSwiping) {
+      // A zoomed picture is dragged, like a zoomed photo. Two fingers still scroll then.
+      const target = !this.screen.isZoomed && this.screen.positionAt(from);
+      if (!target) return false;
+      this.#isSwiping = true;
+      this.#queue({ ...this.#pending, to: target });
+    }
+    this.#scroll({ x: to.x - from.x, y: to.y - from.y });
+    return true;
   }
 
   #drag(step) {
@@ -166,7 +203,8 @@ export class Mouse {
     if (!this.#isOn) return;
     const size = this.screen.sizeOfDisplay;
     const scroll = this.#pending?.scroll ?? { x: 0, y: 0 };
-    const way = this.isScrollReversed ? 1 : -1;
+    // Like on a phone, the page goes with the finger.
+    const way = (this.isScrollReversed ? 1 : -1) * (this.#scrollsLikeAPhone ? -1 : 1);
     this.#queue({
       ...this.#pending,
       scroll: { x: scroll.x + (way * x) / size.width, y: scroll.y + (way * y) / size.height },
