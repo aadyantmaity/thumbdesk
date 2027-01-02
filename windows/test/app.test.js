@@ -161,8 +161,18 @@ test("the real phone page shows the laptop's screen, stays connected and hears g
   await pause(9000);
   assert.ok(await isShowing(), await phone.read("#message"));
 
+  // The page knows that this is Windows.
+  assert.deepEqual(
+    await phone.run(`[...document.querySelectorAll("#keys [data-mod]")].map((one) => one.textContent)`),
+    ["Win", "Alt", "Ctrl", "Shift"],
+  );
+  // The menu lists this app at least, with its icon. Nothing is pressed here.
+  await phone.press("#more");
+  await until(() => phone.run(`document.querySelector("#app-list img")?.naturalWidth > 0`));
+  await phone.press("#more");
+
   await laptop.press("#disconnect");
-  await until(async () => (await phone.read("#message")) === "Your Mac ended the connection.");
+  await until(async () => (await phone.read("#message")) === "Your laptop ended the connection.");
   // What the laptop answers to an offer like Safari's: only the address the phone came in on, which
   // is the Tailscale one, and only H.264.
   const answer = await phone.run(`(async () => {

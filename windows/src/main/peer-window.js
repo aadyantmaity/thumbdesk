@@ -1,5 +1,5 @@
 // The hidden window that holds the connections, and the only one that may capture the screen.
-import { BrowserWindow, desktopCapturer, ipcMain, screen, session } from "electron";
+import { BrowserWindow, desktopCapturer, ipcMain, session } from "electron";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RequestError } from "../server/request-handler.js";
@@ -7,8 +7,8 @@ import { RequestError } from "../server/request-handler.js";
 const folder = fileURLToPath(new URL("../peer", import.meta.url));
 const page = join(folder, "index.html");
 
-/** Returns `openPeer` for `Sessions`. */
-export async function createPeerWindow() {
+/** Returns `openPeer` for `Sessions`. `displays` is the `DisplayChoice`. */
+export async function createPeerWindow(displays) {
   // Its own session, so that no other window gets these permissions. With "media", Chromium offers
   // every network adapter to WebRTC, and not only the one that leads to the internet.
   const own = session.fromPartition("peer");
@@ -17,8 +17,8 @@ export async function createPeerWindow() {
   own.setPermissionRequestHandler((_, permission, done) => done(isAllowed(permission)));
   own.setDisplayMediaRequestHandler(async (_, done) => {
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-    const primary = String(screen.getPrimaryDisplay().id);
-    done({ video: sources.find((one) => one.display_id === primary) ?? sources[0] });
+    const chosen = String(displays.current.id);
+    done({ video: sources.find((one) => one.display_id === chosen) ?? sources[0] });
   });
 
   const window = new BrowserWindow({
@@ -47,14 +47,14 @@ export async function createPeerWindow() {
     listeners.set(id, onEvent);
     return {
       async answer(sdp, address) {
-        const display = screen.getPrimaryDisplay().id >>> 0;
-        const answer = await call("answer", id, sdp, address, { startMbps, display }).catch(() => undefined);
+        const answer = await call("answer", id, sdp, address, { startMbps, display: displays.id }).catch(() => undefined);
         if (answer === null) throw new RequestError("malformed");
         if (typeof answer !== "string") throw new RequestError("failed");
         return answer;
       },
       send: (text) => quietly("send", id, text),
       apply: (settings) => quietly("apply", id, settings),
+      show: () => quietly("show", id, displays.id),
       close(goodbye) {
         listeners.delete(id);
         quietly("close", id, goodbye);

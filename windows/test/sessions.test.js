@@ -13,7 +13,15 @@ function make({ isSlow = false } = {}) {
     position: { x: 0.5, y: 0.25 },
   };
   const keyboard = { handle: (message) => input.push(message.t), stop: () => input.push("stop typing") };
+  const done = [];
+  let shown = 1;
   const sessions = new Sessions({
+    createMenu: () => ({
+      report: () => done.push("report"), reportDisplays: () => done.push("displays"),
+      activate: (id) => done.push(`activate ${id}`), stop: () => done.push("stop menu"),
+    }),
+    displays: { get id() { return shown; }, choose: (id) => id < 3 && Boolean((shown = id)) },
+    desktop: { lock: () => done.push("lock"), sleep: () => done.push("sleep") },
     keyboard,
     mouse,
     phones: { keyOf: (id) => (known.has(id) ? Buffer.alloc(32) : undefined), markUsed() {} },
@@ -23,6 +31,7 @@ function make({ isSlow = false } = {}) {
         emit: onEvent,
         answer: () => (isSlow ? new Promise((resolve) => (peer.finish = () => resolve("sdp"))) : Promise.resolve("sdp")),
         send: (text) => peer.sent.push(JSON.parse(text)),
+        show: () => done.push("show"),
         apply: (settings) => peer.applied.push(settings),
         close(goodbye) {
           peer.isClosed = true;
@@ -35,7 +44,7 @@ function make({ isSlow = false } = {}) {
   });
   const join = (phoneId = "phone", { address = "100.64.0.1", isOnTailscale = true } = {}) =>
     sessions.connect({ phoneId, sdp: "v=0", address, sender: "100.64.0.2", isOnTailscale });
-  return { sessions, peers, known, join, input };
+  return { sessions, peers, known, join, input, done };
 }
 
 const say = (peer, fields) => peer.emit({ type: "message", data: JSON.stringify({ v: 1, ...fields }) });
@@ -160,4 +169,30 @@ test("only a connected phone controls the mouse and keyboard, and nothing stays 
   say(peer, { t: "click", b: "left", n: 1 });
   say(peer, { t: "key", key: "enter", mods: [] });
   assert.equal(input.length, 8, "a removed phone controls nothing");
+});
+
+test("the menu's requests need a connection, and nothing happens on the lock screen", async () => {
+  const { sessions, peers, join, input, done } = make();
+  await join();
+  const [peer] = peers;
+  say(peer, { t: "mac", do: "sleep" });
+  assert.deepEqual(done, [], "not before the connection is there");
+  peer.emit({ type: "state", state: "connected" });
+  say(peer, { t: "menu" });
+  say(peer, { t: "activate", id: 5 });
+  say(peer, { t: "display", id: 2 });
+  say(peer, { t: "display", id: 2 });
+  say(peer, { t: "display", id: 9 });
+  assert.deepEqual(done, ["report", "activate 5", "show", "displays"], "only a real, other display is shown");
+  say(peer, { t: "mac", do: "mission-control" });
+  assert.equal(input.at(-1), "key");
+  say(peer, { t: "mac", do: "lock" });
+  say(peer, { t: "mac", do: "sleep" });
+  say(peer, { t: "mac", do: "shut-down" });
+  assert.deepEqual(done.slice(4), ["lock", "sleep"]);
+  sessions.setLocked(true);
+  say(peer, { t: "mac", do: "sleep" });
+  assert.equal(done.length, 6);
+  sessions.disconnect();
+  assert.equal(done.at(-1), "stop menu");
 });

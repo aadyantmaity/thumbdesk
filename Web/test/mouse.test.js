@@ -214,3 +214,11 @@ test("direct on Windows: a long press shows where it is, and waits to see whethe
   frame();
   assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }]);
 });
+
+test("on Windows, three fingers sideways switch desktops with the Windows key too", (t) => {
+  const { mouse, on, sent } = setUp(t);
+  mouse.isTouchLike = true;
+  mouse.mode = "trackpad";
+  on.swipe({ way: "left", point });
+  assert.deepEqual(sent, [{ t: "key", key: "right", mods: ["ctrl", "cmd"] }]);
+});

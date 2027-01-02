@@ -5,6 +5,17 @@ import { onlyAddress, onlyH264 } from "../stream/sdp.js";
 const GATHERING_LIMIT = 2000;
 const peers = new Map();
 
+/** The display that the main process has chosen. */
+async function capture() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { width: { max: 1920 }, height: { max: 1920 }, frameRate: { max: 60 } },
+    audio: false,
+  });
+  const track = stream.getVideoTracks()[0];
+  track.contentHint = "detail";
+  return track;
+}
+
 function gathered(pc) {
   return new Promise((resolve) => {
     const check = () => pc.iceGatheringState === "complete" && resolve();
@@ -31,8 +42,7 @@ async function applySettings(peer) {
 }
 
 /** Watches what is really sent: its size for the phone, and every second how well it goes. */
-function watch(id, peer, display) {
-  let size = "";
+function watch(id, peer) {
   let last = null;
   let ticks = 0;
   peer.timer = setInterval(async () => {
@@ -40,10 +50,11 @@ function watch(id, peer, display) {
     const video = report.find((one) => one.type === "outbound-rtp");
     if (!video?.frameWidth || !peers.has(id)) return;
     const { width, height } = peer.track.getSettings();
-    if (size !== `${video.frameWidth}x${video.frameHeight}`) {
-      size = `${video.frameWidth}x${video.frameHeight}`;
+    const size = `${video.frameWidth}x${video.frameHeight} ${peer.display}`;
+    if (peer.size !== size) {
+      peer.size = size;
       window.main.event(id, {
-        type: "picture", width: video.frameWidth, height: video.frameHeight, shape: width / height, display,
+        type: "picture", width: video.frameWidth, height: video.frameHeight, shape: width / height, display: peer.display,
       });
     }
     if (++ticks % 5) return;
@@ -89,26 +100,35 @@ window.peer = {
         return null;
       }
       const transceiver = pc.getTransceivers().find((one) => one.receiver.track.kind === "video");
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { width: { max: 1920 }, height: { max: 1920 }, frameRate: { max: 60 } },
-        audio: false,
-      });
-      peer.track = stream.getVideoTracks()[0];
+      peer.display = display;
+      peer.track = await capture();
       // Closed while Windows was still starting the capture.
       if (!peers.has(id)) return peer.track.stop();
-      peer.track.contentHint = "detail";
       await transceiver.sender.replaceTrack(peer.track);
       transceiver.direction = "sendonly";
       peer.sender = transceiver.sender;
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered(pc);
       await applySettings(peer);
-      watch(id, peer, display);
+      watch(id, peer);
       return onlyAddress(pc.localDescription.sdp, address);
     } catch (error) {
       this.close(id);
       throw error;
     }
+  },
+
+  /** Goes over to another display. */
+  async show(id, display) {
+    const peer = peers.get(id);
+    if (!peer?.sender) return;
+    const track = await capture();
+    if (!peers.has(id)) return track.stop();
+    await peer.sender.replaceTrack(track);
+    peer.track.stop();
+    peer.track = track;
+    peer.display = display;
+    await applySettings(peer);
   },
 
   send(id, text) {

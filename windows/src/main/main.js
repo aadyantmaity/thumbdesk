@@ -1,8 +1,11 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, powerSaveBlocker } from "electron";
+import { app, BrowserWindow, ipcMain, powerMonitor, powerSaveBlocker, screen } from "electron";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderSVG } from "uqr";
+import { DisplayChoice } from "../desktop/displays.js";
+import { MenuReporter } from "../desktop/menu.js";
+import { windowsDesktop } from "../desktop/windows-desktop.js";
 import { KeyboardController } from "../input/keyboard.js";
 import { MouseController } from "../input/mouse.js";
 import { keyboardSystem, mouseSystem } from "../input/windows-input.js";
@@ -73,10 +76,15 @@ async function start() {
     onChange: () => phones && tell(),
   });
   let blocker = null;
+  const displays = new DisplayChoice(screen);
+  const iconOf = async (path) => (await app.getFileIcon(path)).toPNG();
   const sessions = new Sessions({
-    openPeer: await createPeerWindow(),
+    openPeer: await createPeerWindow(displays),
     phones,
-    mouse: new MouseController(mouseSystem),
+    mouse: new MouseController({ ...mouseSystem, display: () => displays.bounds }),
+    displays,
+    desktop: windowsDesktop,
+    createMenu: (send) => new MenuReporter({ desktop: windowsDesktop, displays, iconOf, send }),
     keyboard: new KeyboardController(keyboardSystem),
     onChange() {
       const isWatched = sessions.connectedPhoneId !== null;
@@ -91,6 +99,7 @@ async function start() {
       tell();
     },
   });
+  for (const change of ["display-added", "display-removed"]) screen.on(change, () => sessions.displaysChanged());
   powerMonitor.on("suspend", () => sessions.disconnect("asleep"));
   powerMonitor.on("lock-screen", () => sessions.setLocked(true));
   powerMonitor.on("unlock-screen", () => sessions.setLocked(false));

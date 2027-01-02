@@ -21,7 +21,7 @@ export class Mouse {
   mode = "trackpad";
   /** The user chose the normal direction by feel. This turns it around. */
   isScrollReversed = false;
-  /** True for a Windows laptop. */
+  /** True for a Windows laptop, which also changes the keys for switching desktops. */
   isTouchLike = false;
   /** Whether this one-finger slide scrolls. */
   #isSwiping = false;
@@ -193,8 +193,10 @@ export class Mouse {
     const target = this.mode === "direct" && this.screen.positionAt(point);
     if (target) this.#queue({ ...this.#pending, to: target });
     this.#flush();
+    // Windows switches desktops with the Windows key too. `isTouchLike` means that it is Windows.
+    const mods = this.isTouchLike ? ["ctrl", "cmd"] : ["ctrl"];
     if (way === "up") this.send({ t: "mac", do: "mission-control" });
-    else this.send({ t: "key", key: way === "left" ? "right" : "left", mods: ["ctrl"] });
+    else this.send({ t: "key", key: way === "left" ? "right" : "left", mods });
     this.onPress();
     this.onSwipe();
   }

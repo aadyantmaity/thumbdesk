@@ -22,9 +22,12 @@ export class Sessions {
   #startRate = new StartRate();
   #isLocked = false;
 
-  /** `mouse` is a `MouseController` and `keyboard` a `KeyboardController`. */
-  constructor({ openPeer, phones, mouse, keyboard, onChange = () => {} }) {
-    Object.assign(this, { openPeer, phones, mouse, keyboard, onChange });
+  /**
+   * `mouse` is a `MouseController` and `keyboard` a `KeyboardController`. `createMenu(send)` makes a
+   * `MenuReporter`, `displays` is a `DisplayChoice`, and `desktop` can `lock` and `sleep`.
+   */
+  constructor({ openPeer, phones, mouse, keyboard, createMenu, displays, desktop, onChange = () => {} }) {
+    Object.assign(this, { openPeer, phones, mouse, keyboard, createMenu, displays, desktop, onChange });
   }
 
   get connectedPhoneId() {
@@ -38,6 +41,7 @@ export class Sessions {
       phoneId, address, sender, isOnTailscale, isConnected: false, isComparing: false,
       choice: new PictureChoice(), limit: new RateLimit(300), picture: null, timer: null,
     };
+    session.menu = this.createMenu((message) => session === this.#current && this.#send(session, message));
     session.peer = this.openPeer({ startMbps: this.#startRate.mbps(), onEvent: (event) => this.#handle(session, event) });
     let answer;
     try {
@@ -88,6 +92,7 @@ export class Sessions {
       // Windows needs no permission for this.
       this.#send(session, { t: "control", allowed: true });
       this.#sendStatus(session);
+      session.menu.reportDisplays();
       if (session.picture) this.#send(session, session.picture);
     } else if (event.type === "message") {
       const message = session.limit.allows() && readMessage(event.data);
@@ -111,6 +116,9 @@ export class Sessions {
       if (message.t === "by") this.#send(session, { t: "cursor", ...this.mouse.position });
     } else if (message.t === "key" || message.t === "edit") {
       if (session.isConnected) this.keyboard.handle(message);
+    } else if (message.t === "menu") session.menu.report();
+    else if (["activate", "display", "mac"].includes(message.t)) {
+      if (session.isConnected && !this.#isLocked) this.#act(session, message);
     } else if (message.t === "ping") this.#send(session, { t: "pong" });
     else if (message.t === "mode" && message.mode !== session.choice.mode) {
       session.choice = new PictureChoice(message.mode);
@@ -122,6 +130,32 @@ export class Sessions {
       session.isComparing = false;
       session.peer.apply(session.choice.settings);
     }
+  }
+
+  #act(session, message) {
+    if (message.t === "activate") session.menu.activate(message.id);
+    else if (message.t === "display") {
+      if (message.id !== this.displays.id && this.displays.choose(message.id)) this.#showDisplay(session);
+    } else if (message.do === "mission-control") {
+      // Task View is what Windows has for it.
+      this.keyboard.handle({ t: "key", key: "tab", mods: ["cmd"] });
+    } else {
+      this.#letGo();
+      if (message.do === "lock") this.desktop.lock();
+      else this.desktop.sleep();
+    }
+  }
+
+  /** Call when a display comes or goes. */
+  displaysChanged() {
+    if (this.#current) this.#showDisplay(this.#current);
+  }
+
+  #showDisplay(session) {
+    // A drag cannot go on from one display to another.
+    this.mouse.release();
+    session.peer.show();
+    session.menu.reportDisplays();
   }
 
   #changed(session, state) {
@@ -145,6 +179,7 @@ export class Sessions {
     if (!session) return;
     this.#current = null;
     clearTimeout(session.timer);
+    session.menu.stop();
     this.#letGo();
     // The phone decides from this whether to come back by itself.
     session.peer.close(JSON.stringify({ v: 1, t: "bye", why: reason }));
