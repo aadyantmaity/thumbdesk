@@ -89,7 +89,7 @@ enum PhoneMessage: Equatable {
         case "by":
             self = .mouse(.moveBy(try Self.distance(in: data)))
         case "scroll":
-            self = .mouse(.scroll(try Self.distance(in: data)))
+            self = .mouse(.scroll(try Self.distance(in: data, limit: 2000)))
         case "click":
             let body = try decoder.decode(Click.self, from: data)
             guard (1...3).contains(body.n) else { throw Refused() }
@@ -162,10 +162,10 @@ enum PhoneMessage: Equatable {
         return CGPoint(x: x, y: y)
     }
 
-    /// At most the whole display at once.
-    private static func distance(in data: Data) throws -> CGVector {
+    /// In displays, so at most the whole one at once. Scrolling has its own limit, in pixels.
+    private static func distance(in data: Data, limit: Double = 1) throws -> CGVector {
         let body = try JSONDecoder().decode(Place.self, from: data)
-        guard let x = body.x, let y = body.y, (-1...1).contains(x), (-1...1).contains(y) else {
+        guard let x = body.x, let y = body.y, (-limit...limit).contains(x), (-limit...limit).contains(y) else {
             throw Refused()
         }
         return CGVector(dx: x, dy: y)

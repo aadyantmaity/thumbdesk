@@ -46,7 +46,7 @@ const run = async () => {
   await pause(100);
   mouse.handle({ t: "click", b: "left", n: 2 });
   await pause(700);
-  mouse.handle({ t: "scroll", x: 0, y: -0.2 });
+  mouse.handle({ t: "scroll", x: 0, y: -200 });
   await pause(300);
 
   if (address(GetForegroundWindow()) !== handle) throw new Error("The test window does not have the keyboard");

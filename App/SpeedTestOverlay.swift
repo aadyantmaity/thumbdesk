@@ -120,7 +120,7 @@ private final class ScrollingPage: NSView {
                 .foregroundColor: NSColor(white: 0.88, alpha: 1),
             ]
             for line in 0..<Int(pageHeight / 17) {
-                let words = "\(line)  Thumbdesk speed test  \(line * 7919 % 100_003)  "
+                let words = "\(line)  Lapkite speed test  \(line * 7919 % 100_003)  "
                     + "let value = items[\(line * 31 % 97)] // The quick brown fox jumps over the lazy dog  "
                     + "\(line * 104_729)  0O1lI|{}[]()"
                 (words as NSString).draw(at: NSPoint(x: 12, y: CGFloat(line) * 17), withAttributes: attributes)

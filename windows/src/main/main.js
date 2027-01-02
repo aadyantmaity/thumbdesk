@@ -19,7 +19,7 @@ import { NetworkAccess } from "../server/network-access.js";
 import { createHandler } from "../server/request-handler.js";
 import { Sessions } from "../stream/sessions.js";
 import { watchAdapters } from "../server/windows-adapters.js";
-import { readWebPage } from "../server/web-page.js";
+import { pageId, readWebPage } from "../server/web-page.js";
 import { WebServer } from "../server/web-server.js";
 import { ConnectNotice } from "./connect-notice.js";
 import { createPeerWindow } from "./peer-window.js";
@@ -31,7 +31,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const windowFile = join(here, "../ui/index.html");
 /** The installer puts the phone page next to the app. */
 const webFolder = app.isPackaged ? join(process.resourcesPath, "Web") : join(here, "../../../Web");
-/** How Windows starts Thumbdesk when somebody signs in: without its window. */
+/** How Windows starts Lapkite when somebody signs in: without its window. */
 const AT_LOGIN = { args: ["--hidden"] };
 
 let window;
@@ -112,6 +112,7 @@ async function start() {
   const displays = new DisplayChoice(screen);
   const iconOf = async (path) => (await app.getFileIcon(path)).toPNG();
   const sessions = new Sessions({
+    pageId: pageId(page),
     openPeer: await createPeerWindow(displays),
     phones,
     mouse: new MouseController({ ...mouseSystem, display: () => displays.bounds }),
@@ -223,14 +224,14 @@ function openWindow({ isShown }) {
     show: isShown,
     width: 460,
     height: 760,
-    title: "Thumbdesk",
+    title: "Lapkite",
     autoHideMenuBar: true,
     webPreferences: { preload: join(here, "../ui/preload.cjs") },
   });
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.loadFile(windowFile);
-  // Closing only hides it. Thumbdesk stays by the clock.
+  // Closing only hides it. Lapkite stays by the clock.
   window.on("close", (event) => {
     if (isQuitting) return;
     event.preventDefault();
@@ -245,7 +246,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   // Starting it again opens the window. With `--quit` it stops the one that runs.
   app.on("second-instance", (_, args) => (args.includes("--quit") ? quit() : showWindow()));
-  app.setAppUserModelId("app.thumbdesk.windows");
+  app.setAppUserModelId("app.lapkite.windows");
   app.on("will-quit", () => {
     clearInterval(timer);
     clearInterval(codeTimer);

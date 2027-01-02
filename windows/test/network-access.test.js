@@ -7,7 +7,7 @@ import { settingsStore } from "../src/main/settings.js";
 import { identity, NetworkAccess } from "../src/server/network-access.js";
 import { parseReport } from "../src/server/windows-adapters.js";
 
-const TAILSCALE = "100.108.185.13";
+const TAILSCALE = "100.101.102.103";
 const HOME = { ips: ["192.168.1.5"], gateway: "192.168.1.1", mac: "AA-BB-CC-DD-EE-01" };
 // The same address as at home, but another router.
 const CAFE = { ...HOME, mac: "AA-BB-CC-DD-EE-02" };
@@ -100,7 +100,7 @@ test("reports from Windows are read carefully", () => {
 });
 
 test("settings are saved, and a broken file allows nothing", () => {
-  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-"));
+  const folder = mkdtempSync(join(tmpdir(), "lapkite-"));
   const path = join(folder, "new", "settings.json");
   const { allowedNetworks } = settingsStore(path);
   assert.deepEqual(allowedNetworks.read(), []);

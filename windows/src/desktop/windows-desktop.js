@@ -9,8 +9,8 @@ const kernel32 = koffi.load("kernel32.dll");
 const dwmapi = koffi.load("dwmapi.dll");
 const version = koffi.load("version.dll");
 
-koffi.proto("bool __stdcall ThumbdeskEnumProc(intptr_t window, intptr_t param)");
-const EnumWindows = user32.func("bool __stdcall EnumWindows(ThumbdeskEnumProc *action, intptr_t param)");
+koffi.proto("bool __stdcall LapkiteEnumProc(intptr_t window, intptr_t param)");
+const EnumWindows = user32.func("bool __stdcall EnumWindows(LapkiteEnumProc *action, intptr_t param)");
 const IsWindowVisible = user32.func("bool __stdcall IsWindowVisible(intptr_t window)");
 const IsIconic = user32.func("bool __stdcall IsIconic(intptr_t window)");
 const GetWindowTextW = user32.func("int __stdcall GetWindowTextW(intptr_t window, void *text, int size)");
@@ -55,8 +55,8 @@ function pathOf(process) {
 }
 
 /** What a program calls itself, such as "Google Chrome" for `chrome.exe`. */
-// Until there is an installer, Thumbdesk runs inside Electron.
-const names = new Map([[process.execPath, "Thumbdesk"]]);
+// Until there is an installer, Lapkite runs inside Electron.
+const names = new Map([[process.execPath, "Lapkite"]]);
 function nameOf(path) {
   if (!names.has(path)) names.set(path, describe(path) || basename(path).replace(/\.exe$/i, ""));
   return names.get(path);

@@ -13,6 +13,7 @@ enum MouseCommand: Equatable {
     case press(at: CGPoint?)
     case release
     /// Content follows the finger: positive is right and down.
+    /// In pixels, unlike the others.
     case scroll(CGVector)
     /// The finger holds still during a drag.
     case stillHere
@@ -136,10 +137,9 @@ final class MouseController {
     }
 
     private func scroll(_ distance: CGVector) {
-        let size = system.display().size
         // Scrolling counts in whole pixels, so keep the rest for the next time.
-        restOfScroll.dx += distance.dx * size.width
-        restOfScroll.dy += distance.dy * size.height
+        restOfScroll.dx += distance.dx
+        restOfScroll.dy += distance.dy
         let x = restOfScroll.dx.rounded(.towardZero), y = restOfScroll.dy.rounded(.towardZero)
         guard x != 0 || y != 0 else { return }
         restOfScroll.dx -= x

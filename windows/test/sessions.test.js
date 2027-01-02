@@ -59,8 +59,8 @@ test("the phone is told what it needs when the channel opens, and gets an answer
   peer.emit({ type: "picture", width: 1920, height: 1200, shape: 1.6, display: 7 });
   peer.emit({ type: "open" });
   say(peer, { t: "ping" });
-  assert.deepEqual(peer.sent.map((one) => one.t), ["picture", "control", "status", "picture", "pong"]);
-  assert.deepEqual(peer.sent[1], { v: 1, t: "control", allowed: true });
+  assert.deepEqual(peer.sent.map((one) => one.t), ["picture", "page", "control", "status", "picture", "pong"]);
+  assert.deepEqual(peer.sent[2], { v: 1, t: "control", allowed: true });
   assert.deepEqual(peer.sent[0], { v: 1, t: "picture", width: 1920, height: 1200, x: 0, y: 0, w: 1, h: 1, shape: 1.6, display: 7 });
   sessions.setLocked(true);
   assert.deepEqual(peer.sent.at(-1), { v: 1, t: "status", locked: true, dark: false });

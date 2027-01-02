@@ -57,6 +57,7 @@ public final class PhoneHost {
     @ObservationIgnored private var menu: MenuReporter?
     @ObservationIgnored private var focusWatch: Task<Void, Never>?
     @ObservationIgnored private var server: WebServer?
+    @ObservationIgnored private var pageID = ""
     private var phoneID: UUID?
     @ObservationIgnored private var phoneAddress = ""
     /// The phone that was connected last, from where, and until when.
@@ -116,6 +117,7 @@ public final class PhoneHost {
         state = .starting
         do {
             let page = try WebPage(directory: webDirectory)
+            pageID = page.id
             let limit = FailureLimit()
             server = WebServer { [weak self] host in
                 let isTailscale = LocalAddress.isTailscale(String(host.prefix { $0 != ":" }))
@@ -244,7 +246,7 @@ public final class PhoneHost {
         guard let phone = known else { throw RequestError.wrongKey }
         capturer.refreshPermission()
         guard !capturer.state.isMissingAccess else { throw RequestError.permission }
-        let new = PeerSession(frames: capturer.frames, startMbps: startRate.mbps()) { [weak self] session, event in
+        let new = PeerSession(frames: capturer.frames, startMbps: startRate.mbps(), pageID: pageID) { [weak self] session, event in
             self?.handle(event, from: session)
         }
         do {

@@ -40,7 +40,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /**
  * Calls `on` with: `touch()`, `tap({ point, count })`, `longPress({ point })`,
  * `move({ from, to, time })`, `moveEnd(speed)` if it is there, `holdStart({ point })`, `holdMove(…)`, `holdEnd()`,
- * `scrollStart({ point })`, `scroll({ x, y })`, `fling({ x, y })` in points per millisecond,
+ * `scrollStart({ point })`, `scroll({ x, y, speed })`, `fling({ x, y })` in points per millisecond,
  * `zoom({ from, to, factor })`, and `swipe({ way, point })` with left, right or up. If `waitsAfterLongPress()` is there and
  * true, a long press calls `pressed({ point })`, then drags if the finger slides, and is a `longPress` if it lifts. Returns a function that ends whatever is going on.
  */
@@ -197,9 +197,9 @@ export function watchGestures(target, on) {
       on.zoom({ from: first.middle, to: next.middle, factor });
       return;
     }
-    on.scroll(step);
     track(step, time);
     lastTime = event.timeStamp;
+    on.scroll({ ...step, speed: Math.hypot(speed.x, speed.y) });
   });
 
   target.addEventListener("pointerup", (event) => {

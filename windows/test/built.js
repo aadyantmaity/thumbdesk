@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const app = `${root}dist/win-unpacked/`;
 
-assert.ok(readdirSync(`${root}dist`).some((name) => /^Thumbdesk-Setup-.*\.exe$/.test(name)), "the installer");
+assert.ok(readdirSync(`${root}dist`).some((name) => /^Lapkite-Setup-.*\.exe$/.test(name)), "the installer");
 for (const file of [
-  "Thumbdesk.exe",
+  "Lapkite.exe",
   "LICENSE.electron.txt",
   "LICENSES.chromium.html",
   "resources/LICENSE",
@@ -27,6 +27,6 @@ for (const name of ["Couchpad", "Electron", "koffi", "uqr"]) assert.ok(notices.i
 const { status } = spawnSync(process.execPath, ["--test", "test/app.test.js"], {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, THUMBDESK_EXE: `${app}Thumbdesk.exe` },
+  env: { ...process.env, LAPKITE_EXE: `${app}Lapkite.exe` },
 });
 process.exit(status ?? 1);

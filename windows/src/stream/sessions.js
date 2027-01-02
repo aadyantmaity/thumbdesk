@@ -26,8 +26,8 @@ export class Sessions {
    * `mouse` is a `MouseController` and `keyboard` a `KeyboardController`. `createMenu(send)` makes a
    * `MenuReporter`, `displays` is a `DisplayChoice`, and `desktop` can `lock` and `sleep`.
    */
-  constructor({ openPeer, phones, mouse, keyboard, createMenu, displays, desktop, onChange = () => {} }) {
-    Object.assign(this, { openPeer, phones, mouse, keyboard, createMenu, displays, desktop, onChange });
+  constructor({ openPeer, phones, mouse, keyboard, createMenu, displays, desktop, pageId = "", onChange = () => {} }) {
+    Object.assign(this, { openPeer, phones, mouse, keyboard, createMenu, displays, desktop, pageId, onChange });
   }
 
   get connectedPhoneId() {
@@ -89,6 +89,8 @@ export class Sessions {
     if (session !== this.#current) return;
     if (event.type === "state") return this.#changed(session, event.state);
     if (event.type === "open") {
+      // First, because an old page should not start anything.
+      this.#send(session, { t: "page", id: this.pageId });
       // Windows needs no permission for this.
       this.#send(session, { t: "control", allowed: true });
       this.#sendStatus(session);
@@ -100,7 +102,7 @@ export class Sessions {
     } else if (event.type === "picture") {
       const { width, height, shape, display } = event;
       // The whole display, always. Zooming only makes it larger on the phone.
-      session.picture = { t: "picture", width, height, x: 0, y: 0, w: 1, h: 1, shape, display };
+      session.picture = { t: "picture", width, height, x: 0, y: 0, w: 1, h: 1, shape, display, across: this.mouse.system?.display().width };
       this.#send(session, session.picture);
     } else if (event.type === "sample") {
       this.#startRate.remember(event.target);

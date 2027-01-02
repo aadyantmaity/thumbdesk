@@ -19,11 +19,11 @@ test("Tailscale's ranges", () => {
 
 test("Tailscale is the adapter with its IPv6 address, not any 100.x one", () => {
   const found = tailscaleAddresses({
-    Tailscale: adapter("fd7a:115c:a1e0::1", "fe80::1", "100.108.185.13"),
+    Tailscale: adapter("fd7a:115c:a1e0::1", "fe80::1", "100.101.102.103"),
     "Other VPN": adapter("100.96.0.5"),
     "Wi-Fi": adapter("192.168.68.117"),
     "Ethernet 4": adapter("192.168.56.1"),
   });
-  assert.deepEqual(found, ["100.108.185.13"]);
+  assert.deepEqual(found, ["100.101.102.103"]);
   assert.deepEqual(tailscaleAddresses({ "Wi-Fi": adapter("192.168.1.5") }), []);
 });

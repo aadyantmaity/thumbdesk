@@ -57,20 +57,20 @@ export async function pair(code, name, asker = ask, host = location.host) {
 }
 
 const messages = {
-  "no-key": "In Thumbdesk on your Mac, choose Connect iPhone. Then enter the code it shows.",
-  "wrong-key": "Your Mac does not know this phone any more. In Thumbdesk on your Mac, choose Connect iPhone and enter the code.",
-  removed: "This phone was removed on your Mac. To add it again, choose Connect iPhone in Thumbdesk there and enter the code.",
+  "no-key": "In Lapkite on your Mac, choose Connect iPhone. Then enter the code it shows.",
+  "wrong-key": "Your Mac does not know this phone any more. In Lapkite on your Mac, choose Connect iPhone and enter the code.",
+  removed: "This phone was removed on your Mac. To add it again, choose Connect iPhone in Lapkite there and enter the code.",
   stale: "That took too long. Enter the code again.",
-  "wrong-code": "That code is wrong or too old. Enter the one Thumbdesk shows now on your Mac.",
+  "wrong-code": "That code is wrong or too old. Enter the one Lapkite shows now on your Mac.",
   "too-many": "Too many wrong tries. Wait 5 minutes, then show a new code on your Mac and enter it.",
-  foreign: "This page was opened with the wrong address. Open the one Thumbdesk shows on your Mac.",
+  foreign: "This page was opened with the wrong address. Open the one Lapkite shows on your Mac.",
   impostor:
     "Something else answered at your Mac’s address. Check which network your iPhone is on, then try again.",
-  permission: "Thumbdesk needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
+  permission: "Lapkite needs permission to show your Mac’s screen. Allow it on your Mac, then try again.",
   unreachable:
-    "Your Mac can’t be reached. Check that Thumbdesk is open and that both devices use the same Wi-Fi. If that does not help, open the address Thumbdesk shows on your Mac.",
+    "Your Mac can’t be reached. Check that Lapkite is open and that both devices use the same Wi-Fi. If that does not help, open the address Lapkite shows on your Mac.",
   tailscale:
-    "Your Mac can’t be reached. Check that Tailscale is on, on this iPhone and on your Mac, and that Thumbdesk is open and your Mac is awake.",
+    "Your Mac can’t be reached. Check that Tailscale is on, on this iPhone and on your Mac, and that Lapkite is open and your Mac is awake.",
   ended: "Your Mac ended the connection.",
   asleep: "Your Mac is asleep. Wake it at the Mac, and your screen comes back here.",
   replaced: "Your Mac is showing its screen on another device or in another tab.",

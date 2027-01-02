@@ -1,4 +1,4 @@
-name: Thumbdesk
+name: Lapkite
 options:
   bundleIdPrefix: app.thumbdesk
   deploymentTarget:
@@ -11,7 +11,7 @@ packages:
   HostCore:
     path: HostCore
 targets:
-  Thumbdesk:
+  Lapkite:
     type: application
     platform: macOS
     sources:
@@ -28,12 +28,13 @@ targets:
       - package: HostCore
     settings:
       base:
-        # Never change this: macOS ties permissions to the bundle ID and signature.
+        # Never change this: macOS ties permissions to the bundle ID and signature. It keeps the old name on purpose.
+        # It keeps the app's first name on purpose, like the Keychain and log names.
         PRODUCT_BUNDLE_IDENTIFIER: app.thumbdesk.mac
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: 0.4.3
-        CURRENT_PROJECT_VERSION: 6
+        MARKETING_VERSION: 0.4.6
+        CURRENT_PROJECT_VERSION: 9
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "6.0"
         # Accessibility control does not work in a sandboxed app.
@@ -41,12 +42,12 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
       configs:
         Release:
-          # Otherwise any program could attach to Thumbdesk and use its permissions.
+          # Otherwise any program could attach to Lapkite and use its permissions.
           CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
           # Apple asks for a signed time before it notarizes.
           OTHER_CODE_SIGN_FLAGS: --timestamp
 schemes:
-  Thumbdesk:
+  Lapkite:
     build:
       targets:
-        Thumbdesk: all
+        Lapkite: all

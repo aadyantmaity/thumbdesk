@@ -7,7 +7,7 @@ import { ConnectNotice, QUIET } from "../src/main/connect-notice.js";
 import { settingsStore } from "../src/main/settings.js";
 
 test("settings are saved without forgetting each other, and survive a broken file", (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-settings-"));
+  const folder = mkdtempSync(join(tmpdir(), "lapkite-settings-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const path = join(folder, "new", "settings.json");
   const settings = settingsStore(path);

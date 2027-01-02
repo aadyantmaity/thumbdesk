@@ -13,11 +13,11 @@ extension UserDefaults {
     private func empty() throws -> UserDefaults { .forTest() }
 
     @Test func noticesThatItWasNotMovedYet() {
-        #expect(AppPlace.isTemporary("/Volumes/Thumbdesk/Thumbdesk.app"))
-        #expect(AppPlace.isTemporary("/Volumes/Thumbdesk 1/Thumbdesk.app"))
-        #expect(AppPlace.isTemporary("/private/var/folders/x/AppTranslocation/1-2/d/Thumbdesk.app"))
-        #expect(!AppPlace.isTemporary("/Applications/Thumbdesk.app"))
-        #expect(!AppPlace.isTemporary("/Volumes/Big Disk/Applications/Thumbdesk.app"))
+        #expect(AppPlace.isTemporary("/Volumes/Lapkite/Lapkite.app"))
+        #expect(AppPlace.isTemporary("/Volumes/Lapkite 1/Lapkite.app"))
+        #expect(AppPlace.isTemporary("/private/var/folders/x/AppTranslocation/1-2/d/Lapkite.app"))
+        #expect(!AppPlace.isTemporary("/Applications/Lapkite.app"))
+        #expect(!AppPlace.isTemporary("/Volumes/Big Disk/Applications/Lapkite.app"))
     }
 
     @Test func goesOnWhereThePersonWas() {

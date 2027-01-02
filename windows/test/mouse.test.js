@@ -78,7 +78,7 @@ test("the pointer stays on the shared display", () => {
 
 test("slow scrolling adds up", () => {
   const { pc, mouse } = make({ x: 0, y: 0, width: 1000, height: 512 });
-  for (let i = 0; i < 8; i++) mouse.handle({ t: "scroll", x: 0, y: -0.25 / 512 });
+  for (let i = 0; i < 8; i++) mouse.handle({ t: "scroll", x: 0, y: -0.25 });
   assert.deepEqual(pc.events, [{ type: "scroll", x: 0, y: -1 }, { type: "scroll", x: 0, y: -1 }]);
 });
 

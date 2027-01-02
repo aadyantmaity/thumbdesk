@@ -65,7 +65,7 @@ function showPhones(phones) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
-    remove.onclick = () => window.thumbdesk.removePhone(id);
+    remove.onclick = () => window.lapkite.removePhone(id);
     item.append(text, remove);
     return item;
   });
@@ -73,11 +73,11 @@ function showPhones(phones) {
   find("#phones").replaceChildren(...items);
 }
 
-wifi.addEventListener("change", () => window.thumbdesk.allowWifi(wifi.checked));
-find("#at-login").addEventListener("change", () => window.thumbdesk.startAtLogin(find("#at-login").checked));
-find("#keep-awake").addEventListener("change", () => window.thumbdesk.keepAwake(find("#keep-awake").checked));
-find("#connect").addEventListener("click", () => window.thumbdesk.startPairing());
-find("#disconnect").addEventListener("click", () => window.thumbdesk.disconnect());
-find("#cancel").addEventListener("click", () => window.thumbdesk.stopPairing());
-window.thumbdesk.onState(show);
-show(await window.thumbdesk.state());
+wifi.addEventListener("change", () => window.lapkite.allowWifi(wifi.checked));
+find("#at-login").addEventListener("change", () => window.lapkite.startAtLogin(find("#at-login").checked));
+find("#keep-awake").addEventListener("change", () => window.lapkite.keepAwake(find("#keep-awake").checked));
+find("#connect").addEventListener("click", () => window.lapkite.startPairing());
+find("#disconnect").addEventListener("click", () => window.lapkite.disconnect());
+find("#cancel").addEventListener("click", () => window.lapkite.stopPairing());
+window.lapkite.onState(show);
+show(await window.lapkite.state());

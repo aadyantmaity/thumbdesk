@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The phone page, read once at launch. Only these files can ever be served.
@@ -8,6 +9,8 @@ struct WebPage: Sendable {
     }
 
     private(set) var files: [String: File] = [:]
+    /// Changes with any file, so an open page can tell that it is out of date.
+    private(set) var id = ""
 
     private static let types = [
         "html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
@@ -24,6 +27,12 @@ struct WebPage: Sendable {
             for name in names { try add("\(folder)/\(name)", in: directory) }
         }
         files["/"] = files["/index.html"]
+        var hash = SHA256()
+        for (path, file) in files.sorted(by: { $0.key < $1.key }) {
+            hash.update(data: Data("\(path) \(file.data.count) ".utf8))
+            hash.update(data: file.data)
+        }
+        id = hash.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     private mutating func add(_ path: String, in directory: URL) throws {

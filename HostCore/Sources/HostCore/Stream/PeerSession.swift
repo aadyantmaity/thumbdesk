@@ -27,6 +27,8 @@ final class PeerSession: NSObject {
             decoderFactory: RTCDefaultVideoDecoderFactory())
     }()
 
+    /// Which page the Mac has now. See `WebPage.id`.
+    private let pageID: String
     private let onEvent: @MainActor (PeerSession, Event) -> Void
     private let sender: FrameSender
     private let track: RTCVideoTrack
@@ -47,10 +49,12 @@ final class PeerSession: NSObject {
 
     init(
         frames: LatestFrame, settings: StreamSettings = .standard, startMbps: Double = StartRate.unknown,
+        pageID: String = "",
         onEvent: @escaping @MainActor (PeerSession, Event) -> Void
     ) {
         self.settings = settings
         self.startMbps = Self.forcedStart ?? startMbps
+        self.pageID = pageID
         self.onEvent = onEvent
         let source = Self.factory.videoSource(forScreenCast: true)
         track = Self.factory.videoTrack(with: source, trackId: "screen")
@@ -193,6 +197,8 @@ final class PeerSession: NSObject {
     }
 
     fileprivate func becameReady() {
+        // First, because an old page should not start anything.
+        send(Data(#"{"v":1,"t":"page","id":"\#(pageID)"}"#.utf8))
         if let picture { send(picture.message) }
         sendControl()
         sendStatus()

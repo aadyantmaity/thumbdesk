@@ -11,7 +11,7 @@ test("every message the page sends is read", () => {
   const good = [
     { t: "flash", n: 3 }, { t: "test", on: true }, { t: "tune", size: 1280, fps: 30, mbps: 4 },
     { t: "view", x: 0.25, y: 0, w: 0.5, h: 1 }, { t: "mode", mode: "sharp" }, { t: "to", x: 0, y: 1 },
-    { t: "by", x: -1, y: 1 }, { t: "scroll", x: 0.1, y: -0.1 }, { t: "click", b: "left", n: 2 },
+    { t: "by", x: -1, y: 1 }, { t: "scroll", x: 2000, y: -0.1 }, { t: "click", b: "left", n: 2 },
     { t: "click", b: "right", n: 1, x: 0.5, y: 0.5, mods: ["cmd", "shift"] }, { t: "press" }, { t: "release" },
     { t: "ping" }, { t: "alive" }, { t: "key", key: "c", mods: ["ctrl"] }, { t: "key", key: "left", mods: [] },
     { t: "key", key: "é", mods: [] }, { t: "edit", delete: 2, s: "hi 👨‍👩‍👧\n\t" }, { t: "typing", on: false },

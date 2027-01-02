@@ -1,7 +1,7 @@
 {
-  "name": "thumbdesk-windows",
-  "productName": "Thumbdesk",
-  "version": "0.4.3",
+  "name": "lapkite-windows",
+  "productName": "Lapkite",
+  "version": "0.4.6",
   "private": true,
   "license": "MIT",
   "description": "See and control your Windows laptop from your iPhone.",
@@ -23,10 +23,10 @@
     "koffi": "3.6.0",
     "uqr": "0.1.3"
   },
-  "author": "Thumbdesk contributors",
+  "author": "Lapkite contributors",
   "build": {
-    "appId": "app.thumbdesk.windows",
-    "copyright": "Copyright (c) 2026 Thumbdesk contributors. MIT License.",
+    "appId": "app.lapkite.windows",
+    "copyright": "Copyright (c) 2026 Lapkite contributors. MIT License.",
     "npmRebuild": false,
     "files": [
       "src/**",
@@ -58,7 +58,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": true,
-      "artifactName": "Thumbdesk-Setup-${version}.${ext}"
+      "artifactName": "Lapkite-Setup-${version}.${ext}"
     }
   }
 }

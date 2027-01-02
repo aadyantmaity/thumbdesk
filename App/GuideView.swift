@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shows how to use Thumbdesk on the iPhone, one gesture at a time.
+/// Shows how to use Lapkite on the iPhone, one gesture at a time.
 struct GuideView: View {
     let close: () -> Void
     @State var slide = GuideSlide.move
@@ -81,7 +81,7 @@ enum GuideSlide: Int, CaseIterable {
         case .scroll: "**Zoom Out** is in the ••• menu."
         case .desktops: "It works like the trackpad on a MacBook."
         case .type: "Hold your iPhone upright to type."
-        case .direct: "You can see this again: click the Thumbdesk icon, then How to Use."
+        case .direct: "You can see this again: click the Lapkite icon, then How to Use."
         }
     }
 

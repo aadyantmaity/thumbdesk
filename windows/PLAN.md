@@ -1,4 +1,4 @@
-# Thumbdesk for Windows: plan
+# Lapkite for Windows: plan
 
 An Electron app in `windows/` that does what the Mac app does: serve the phone page, pair an iPhone,
 stream the screen and take its touches and typing. The iPhone side stays `Web/`, with the same protocol.
@@ -7,7 +7,7 @@ stream the screen and take its touches and typing. The iPhone side stays `Web/`,
 
 Checked on this laptop:
 
-- **Tailscale is installed and connected.** This laptop is `100.108.185.13`, and the iPhone is on the
+- **Tailscale is installed and connected.** The laptop has a `100.x` address, and the iPhone is on the
   same account. Its adapter has the `fd7a:115c:a1e0:` address that the detection rule looks for.
 - **There is a VirtualBox network** (`192.168.56.1`). It must never count as your Wi-Fi.
 - **Windows treats your Wi-Fi as "Public"**, so the firewall will ask the first time. It is part of step 1.
@@ -164,7 +164,7 @@ publisher" when you run it.
 
 ## What Windows will not do
 
-- **Admin windows and security prompts** (UAC) ignore the phone's clicks and keys. Running Thumbdesk
+- **Admin windows and security prompts** (UAC) ignore the phone's clicks and keys. Running Lapkite
   as administrator would change that for admin windows, but I advise against it.
 - **The lock screen** cannot be seen or unlocked. After Lock, you sign in at the laptop.
 - **Video is encoded on the processor** (H.264 by OpenH264). Step 3 could not get Chromium to use the

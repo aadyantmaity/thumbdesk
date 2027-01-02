@@ -15,7 +15,7 @@ import { tailscaleAddresses } from "../src/server/addresses.js";
 
 const electron = createRequire(import.meta.url)("electron");
 /** Set this to try the built app instead, as `npm run test:installer` does. */
-const built = process.env.THUMBDESK_EXE;
+const built = process.env.LAPKITE_EXE;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -70,7 +70,7 @@ async function launch(running, args, isItsPage, program = electron) {
   return { run, read, press, stop, closeWindow };
 }
 
-/** Starts Thumbdesk with its settings in `folder`. */
+/** Starts Lapkite with its settings in `folder`. */
 async function start(running, folder) {
   const window = await launch(
     running, [...(built ? [] : [root]), `--user-data-dir=${folder}`], (url) => url.endsWith("/ui/index.html"), built || electron,
@@ -96,7 +96,7 @@ function phoneAt(address) {
 }
 
 test("the app serves the page, pairs a phone, remembers it and removes it", { timeout: 90000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-app-"));
+  const folder = mkdtempSync(join(tmpdir(), "lapkite-app-"));
   const running = [];
   // In this order: the folder can only go when no app uses it any more.
   t.after(async () => {
@@ -131,7 +131,7 @@ test("the app serves the page, pairs a phone, remembers it and removes it", { ti
   await pause(1000);
   assert.equal((await fetch(first.address)).status, 200);
   await first.press("#keep-awake");
-  await until(() => first.run(`window.thumbdesk.state().then((one) => one.keepAwake)`));
+  await until(() => first.run(`window.lapkite.state().then((one) => one.keepAwake)`));
 
   // Saved, and encrypted by Windows. The app is then killed, as a crash would.
   const saved = readFileSync(join(folder, "phones.bin"), "latin1");
@@ -150,7 +150,7 @@ test("the app serves the page, pairs a phone, remembers it and removes it", { ti
 
 test("the real phone page shows the laptop's screen, stays connected and hears goodbye", { timeout: 90000 }, async (t) => {
   if (!tailscaleAddresses(networkInterfaces()).length) return t.skip("Tailscale is off");
-  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-app-"));
+  const folder = mkdtempSync(join(tmpdir(), "lapkite-app-"));
   const running = [];
   t.after(async () => {
     await Promise.all(running.map((stop) => stop()));

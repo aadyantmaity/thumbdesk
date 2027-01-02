@@ -1,4 +1,5 @@
 // The phone page from `Web/`, read once at launch. Only these files can ever be served.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
@@ -26,4 +27,14 @@ export function readWebPage(directory) {
   }
   files.set("/", files.get("/index.html"));
   return files;
+}
+
+/** Changes with any file, so an open page can tell that it is out of date. */
+export function pageId(files) {
+  const hash = createHash("sha256");
+  for (const [path, file] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    hash.update(`${path} ${file.body.length} `);
+    hash.update(file.body);
+  }
+  return hash.digest("hex").slice(0, 16);
 }

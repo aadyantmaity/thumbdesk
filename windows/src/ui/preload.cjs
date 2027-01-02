@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("thumbdesk", {
+contextBridge.exposeInMainWorld("lapkite", {
   state: () => ipcRenderer.invoke("state"),
   onState: (listener) => ipcRenderer.on("state", (_, state) => listener(state)),
   startAtLogin: (isOn) => ipcRenderer.invoke("start-at-login", isOn),

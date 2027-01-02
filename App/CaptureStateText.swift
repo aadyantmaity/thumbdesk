@@ -6,7 +6,7 @@ extension CaptureState {
         switch self {
         case .stopped: "Screen capture is off"
         case .needsPermission: "Screen Recording is not allowed"
-        case .needsRestart: "Thumbdesk needs to reopen"
+        case .needsRestart: "Lapkite needs to reopen"
         case .starting: "Starting screen capture"
         case .running: "Capturing your screen"
         case .paused: "Paused while the screen is asleep"

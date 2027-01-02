@@ -1,5 +1,6 @@
 import { canRetry, codeFromTyping, deviceName, messageFor, needsCode, pair, savedPhone } from "./pairing.js";
 import { watchGestures } from "./gestures.js";
+import { reloadWhenChanged } from "./fresh.js";
 import { Guide } from "./guide.js";
 import { Keeper } from "./keeper.js";
 import { Keyboard } from "./keyboard.js";
@@ -103,7 +104,7 @@ const menu = new Menu({
 
 function explainPermission() {
   showHint(
-    "To control your Mac, allow it there first: click the Thumbdesk icon, then Allow Mouse and Keyboard.",
+    "To control your Mac, allow it there first: click the Lapkite icon, then Allow Mouse and Keyboard.",
   );
 }
 const endGesture = watchGestures(stage, mouse.gestures);
@@ -271,6 +272,8 @@ function retry() {
   start();
 }
 
+const isOutdated = reloadWhenChanged(() => location.reload());
+
 /** Connects. The page keeps showing what it says until there is a picture. */
 function start() {
   leave();
@@ -290,6 +293,7 @@ function start() {
       play();
     },
     onMessage(message) {
+      if (isOutdated(message)) return;
       keeper.heard();
       isOld = false;
       screen.handle(message);

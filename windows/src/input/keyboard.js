@@ -1,7 +1,7 @@
 // Turns what the phone wants typed into key events, in order, like `KeyboardController.swift`. Every
 // key is let go in the same step that pressed it, so nothing can stay held.
 //
-// Based on the input code of Couchpad for Mac, by way of Thumbdesk. See THIRD_PARTY.md.
+// Based on the input code of Couchpad for Mac, by way of Lapkite. See THIRD_PARTY.md.
 
 /** More than anybody types. Protects the laptop from a phone that never stops. */
 export const MAX_WAITING = 5000;

@@ -1,7 +1,7 @@
 // Turns what the phone wants into mouse events, and never leaves a button held down, like
 // `MouseController.swift`. Positions from the phone go from 0 to 1 across the shared display.
 //
-// Based on the input code of Couchpad for Mac, by way of Thumbdesk. See THIRD_PARTY.md.
+// Based on the input code of Couchpad for Mac, by way of Lapkite. See THIRD_PARTY.md.
 
 /** If the phone is silent this long during a drag, the button is released. */
 export const SILENCE_LIMIT = 3000;
@@ -108,10 +108,9 @@ export class MouseController {
   }
 
   #scroll({ x, y }) {
-    const { width, height } = this.system.display();
-    // Scrolling counts in whole steps, so keep the rest for the next time.
-    this.#restOfScroll.x += x * width;
-    this.#restOfScroll.y += y * height;
+    // The phone counts in pixels. Scrolling counts in whole steps, so keep the rest for the next time.
+    this.#restOfScroll.x += x;
+    this.#restOfScroll.y += y;
     const whole = { x: Math.trunc(this.#restOfScroll.x), y: Math.trunc(this.#restOfScroll.y) };
     if (!whole.x && !whole.y) return;
     this.#restOfScroll.x -= whole.x;

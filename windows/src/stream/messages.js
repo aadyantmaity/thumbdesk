@@ -18,8 +18,8 @@ const hasModifiers = (mods) => Array.isArray(mods) && mods.length <= 4 && mods.e
 
 /** A position is both numbers or neither. */
 const mayHavePosition = ({ x, y }) => (x == null && y == null) || (isNumber(x, 0, 1) && isNumber(y, 0, 1));
-/** At most the whole display at once. */
-const isDistance = ({ x, y }) => isNumber(x, -1, 1) && isNumber(y, -1, 1);
+/** In displays, so at most the whole one at once. Scrolling has its own limit, in pixels. */
+const isDistance = ({ x, y }, most = 1) => isNumber(x, -most, most) && isNumber(y, -most, most);
 
 /** One measurement for the log. All of it is numbers except the name of the setting. */
 const isResult = (m) =>
@@ -37,8 +37,8 @@ const CHECKS = {
     // A little slack, because the phone rounds.
     x + w <= 1.001 && y + h <= 1.001,
   to: (m) => m.x != null && mayHavePosition(m),
-  by: isDistance,
-  scroll: isDistance,
+  by: (m) => isDistance(m),
+  scroll: (m) => isDistance(m, 2000),
   click: (m) => ["left", "right"].includes(m.b) && isWhole(m.n, 1, 3) && hasModifiers(m.mods ?? []) && mayHavePosition(m),
   press: mayHavePosition,
   release: () => true,

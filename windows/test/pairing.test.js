@@ -117,7 +117,7 @@ test("removing works at once even if saving fails", () => {
 });
 
 test("the phone file is encrypted by Windows, and never taken for empty when it is damaged", () => {
-  const folder = mkdtempSync(join(tmpdir(), "thumbdesk-"));
+  const folder = mkdtempSync(join(tmpdir(), "lapkite-"));
   const path = join(folder, "new", "phones.bin");
   const store = phoneStore(path);
   assert.equal(store.load(), null);

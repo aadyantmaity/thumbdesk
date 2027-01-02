@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var awake: KeepAwake
     @Bindable var login: LoginItem
+    @Bindable var updates: UpdateCheck
     let host: PhoneHost
     let addPhone: () -> Void
 
@@ -26,7 +27,7 @@ struct SettingsView: View {
                 .frame(maxHeight: 240)
             }
             if host.phones.hasSaveProblem {
-                Text("The last change could not be saved in your Keychain, so it may be undone when Thumbdesk restarts.")
+                Text("The last change could not be saved in your Keychain, so it may be undone when Lapkite restarts.")
                     .foregroundStyle(.red)
             }
             Button("Add iPhone…", action: addPhone)
@@ -36,12 +37,12 @@ struct SettingsView: View {
             Divider().padding(.vertical, 4)
             wifi
             Divider().padding(.vertical, 4)
-            Toggle("Open Thumbdesk at login", isOn: $login.isOn).font(.headline)
-            Text("After a restart, log in to your Mac first. Thumbdesk can’t open before that.")
+            Toggle("Open Lapkite at login", isOn: $login.isOn).font(.headline)
+            Text("After a restart, log in to your Mac first. Lapkite can’t open before that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if login.needsApproval {
-                Text("Thumbdesk is turned off under Login Items in System Settings.").font(.callout)
+                Text("Lapkite is turned off under Login Items in System Settings.").font(.callout)
                 Button("Open Login Items…", action: login.openSystemSettings)
             } else if login.hasFailed {
                 Text("macOS could not save this. Try again.").foregroundStyle(.red)
@@ -53,6 +54,14 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
             if awake.isOn, !awake.isPluggedIn {
                 Text("Your Mac is on battery now, so it can still go to sleep.").font(.callout)
+            }
+            Divider().padding(.vertical, 4)
+            Toggle("Check for new versions", isOn: $updates.isOn).font(.headline)
+            Text("Asks GitHub once a day. A new version then shows in the menu, and nothing is installed by itself.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if let version = updates.newVersion {
+                Button("Get Lapkite \(version)…") { NSWorkspace.shared.open(UpdateCheck.page) }
             }
         }
         .padding(20)

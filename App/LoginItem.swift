@@ -1,7 +1,7 @@
 import Observation
 import ServiceManagement
 
-/// Opens Thumbdesk when the person logs in. macOS keeps the setting, so it is never stored here.
+/// Opens Lapkite when the person logs in. macOS keeps the setting, so it is never stored here.
 @MainActor
 @Observable
 final class LoginItem {
