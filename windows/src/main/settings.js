@@ -10,18 +10,23 @@ export function settingsStore(path) {
       return {};
     }
   };
+  const save = (changes) => {
+    mkdirSync(dirname(path), { recursive: true });
+    // In one step, so a crash does not leave half a file.
+    writeFileSync(`${path}.new`, JSON.stringify({ ...all(), ...changes }));
+    renameSync(`${path}.new`, path);
+  };
   return {
+    keepAwake: {
+      read: () => all().keepAwake === true,
+      write: (isOn) => save({ keepAwake: isOn }),
+    },
     allowedNetworks: {
       read() {
         const list = all().allowedNetworks;
         return Array.isArray(list) ? list.filter((one) => typeof one === "string") : [];
       },
-      write(list) {
-        mkdirSync(dirname(path), { recursive: true });
-        // In one step, so a crash does not leave half a file.
-        writeFileSync(`${path}.new`, JSON.stringify({ ...all(), allowedNetworks: list }));
-        renameSync(`${path}.new`, path);
-      },
+      write: (list) => save({ allowedNetworks: list }),
     },
   };
 }

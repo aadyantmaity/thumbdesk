@@ -4,6 +4,7 @@ h1 { font-size: 20px; margin: 0 0 16px; }
 h2 { font-size: 14px; margin: 0 0 6px; }
 section { margin-bottom: 20px; }
 p { margin: 6px 0; }
+label { display: block; margin-top: 6px; }
 .address { font: 18px Consolas, monospace; user-select: all; }
 .warning { opacity: 0.7; font-size: 12px; }
 #code { font: 600 46px/1.1 "Segoe UI", sans-serif; letter-spacing: 8px; font-variant-numeric: tabular-nums; }

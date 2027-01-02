@@ -14,6 +14,8 @@ import { askHello, requestAnswer } from "../../Web/js/rtc.js";
 import { tailscaleAddresses } from "../src/server/addresses.js";
 
 const electron = createRequire(import.meta.url)("electron");
+/** Set this to try the built app instead, as `npm run test:installer` does. */
+const built = process.env.THUMBDESK_EXE;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -43,8 +45,8 @@ async function evaluate(address, expression) {
 }
 
 /** Starts an Electron app, and returns ways to look into its window. */
-async function launch(running, args, isItsPage) {
-  const app = spawn(electron, [...args, "--remote-debugging-port=0"], { stdio: ["ignore", "ignore", "pipe"] });
+async function launch(running, args, isItsPage, program = electron) {
+  const app = spawn(program, [...args, "--remote-debugging-port=0"], { stdio: ["ignore", "ignore", "pipe"] });
   const gone = new Promise((done) => app.on("close", done));
   let log = "";
   app.stderr.on("data", (part) => (log += part));
@@ -60,12 +62,19 @@ async function launch(running, args, isItsPage) {
   const run = (expression) => evaluate(target.webSocketDebuggerUrl, expression);
   const read = (selector) => run(`document.querySelector("${selector}").textContent`);
   const press = (selector) => run(`document.querySelector("${selector}").click()`);
-  return { run, read, press, stop };
+  // What the X in the corner does. A page's own `window.close()` is not the same.
+  const closeWindow = () =>
+    new Promise((done) =>
+      spawn("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${app.pid}).CloseMainWindow()`]).on("close", done),
+    );
+  return { run, read, press, stop, closeWindow };
 }
 
 /** Starts Thumbdesk with its settings in `folder`. */
 async function start(running, folder) {
-  const window = await launch(running, [root, `--user-data-dir=${folder}`], (url) => url.endsWith("/ui/index.html"));
+  const window = await launch(
+    running, [...(built ? [] : [root]), `--user-data-dir=${folder}`], (url) => url.endsWith("/ui/index.html"), built || electron,
+  );
   const address = await until(async () => {
     const text = await window.read("#tailscale");
     return text !== "Looking…" && text;
@@ -117,12 +126,20 @@ test("the app serves the page, pairs a phone, remembers it and removes it", { ti
   await until(async () => (await first.read("#pairing-text")) === "iPhone was added.");
   assert.match(await first.read("#phones"), /^iPhoneAdded /);
 
+  // Closing the window only hides it, and the phone can still get the page.
+  await first.closeWindow();
+  await pause(1000);
+  assert.equal((await fetch(first.address)).status, 200);
+  await first.press("#keep-awake");
+  await until(() => first.run(`window.thumbdesk.state().then((one) => one.keepAwake)`));
+
   // Saved, and encrypted by Windows. The app is then killed, as a crash would.
   const saved = readFileSync(join(folder, "phones.bin"), "latin1");
   assert.ok(!saved.includes("iPhone") && !saved.includes(phone.id));
   await first.stop();
 
   const second = await start(running, folder);
+  assert.equal(await second.run(`document.querySelector("#keep-awake").checked`), true);
   assert.match(await second.read("#phones"), /^iPhoneAdded /);
   // The key still works, and only the made-up offer is refused.
   await assert.rejects(phoneAt(second.address).connect(phone), { code: "malformed" });

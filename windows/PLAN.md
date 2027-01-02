@@ -170,6 +170,7 @@ publisher" when you run it.
 - **Video is encoded on the processor** (H.264 by OpenH264). Step 3 could not get Chromium to use the
   graphics chip.
 - **A sleeping laptop** cannot be woken.
+- **Installing needs an administrator** at the laptop, for the firewall rule.
 - **Left out for now:** sound, the volume slider, the delay test (hidden on Windows), zooming in to
   where you type, and re-capturing the zoomed part for extra sharpness. Pinch zoom works, but small
   text on a high-resolution screen may look a bit soft. Any of these can be added after step 7.

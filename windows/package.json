@@ -11,13 +11,54 @@
     "postinstall": "install-electron",
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
-    "test:input": "node --test test/real-input.js"
+    "test:input": "node --test test/real-input.js",
+    "dist": "electron-builder --win --x64",
+    "test:installer": "npm run dist && node test/built.js"
   },
   "devDependencies": {
-    "electron": "45.8.3"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
   },
   "dependencies": {
     "koffi": "3.6.0",
     "uqr": "0.1.3"
+  },
+  "author": "Thumbdesk contributors",
+  "build": {
+    "appId": "app.thumbdesk.windows",
+    "copyright": "Copyright (c) 2026 Thumbdesk contributors. MIT License.",
+    "npmRebuild": false,
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../Web",
+        "to": "Web",
+        "filter": [
+          "index.html",
+          "icon.png",
+          "css/**",
+          "js/**"
+        ]
+      },
+      {
+        "from": "..",
+        "to": ".",
+        "filter": [
+          "LICENSE",
+          "THIRD_PARTY.md"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "artifactName": "Thumbdesk-Setup-${version}.${ext}"
+    }
   }
 }

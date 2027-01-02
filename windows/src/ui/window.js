@@ -22,6 +22,10 @@ function show(state) {
   wifiState.textContent = WIFI[state.network];
   showPairing(state.pairing);
   showPhones(state.phones);
+  find("#at-login").disabled = !state.canStartAtLogin;
+  find("#at-login").checked = state.startsAtLogin;
+  find("#at-login-note").hidden = state.canStartAtLogin;
+  find("#keep-awake").checked = state.keepAwake;
   find("#watching").hidden = !state.watching;
   find("#watching-text").textContent = state.watching ? `${state.watching} is watching your screen.` : "";
   problem.textContent = state.problem ?? "";
@@ -70,6 +74,8 @@ function showPhones(phones) {
 }
 
 wifi.addEventListener("change", () => window.thumbdesk.allowWifi(wifi.checked));
+find("#at-login").addEventListener("change", () => window.thumbdesk.startAtLogin(find("#at-login").checked));
+find("#keep-awake").addEventListener("change", () => window.thumbdesk.keepAwake(find("#keep-awake").checked));
 find("#connect").addEventListener("click", () => window.thumbdesk.startPairing());
 find("#disconnect").addEventListener("click", () => window.thumbdesk.disconnect());
 find("#cancel").addEventListener("click", () => window.thumbdesk.stopPairing());

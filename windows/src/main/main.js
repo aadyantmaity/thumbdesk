@@ -21,19 +21,35 @@ import { Sessions } from "../stream/sessions.js";
 import { watchAdapters } from "../server/windows-adapters.js";
 import { readWebPage } from "../server/web-page.js";
 import { WebServer } from "../server/web-server.js";
+import { ConnectNotice } from "./connect-notice.js";
 import { createPeerWindow } from "./peer-window.js";
 import { phoneStore } from "./phone-store.js";
 import { settingsStore } from "./settings.js";
+import { createTray } from "./tray.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const windowFile = join(here, "../ui/index.html");
+/** The installer puts the phone page next to the app. */
+const webFolder = app.isPackaged ? join(process.resourcesPath, "Web") : join(here, "../../../Web");
+/** How Windows starts Thumbdesk when somebody signs in: without its window. */
+const AT_LOGIN = { args: ["--hidden"] };
 
 let window;
 let adapters;
 let server;
 let timer;
 let codeTimer;
+let tray;
 let disconnect = () => {};
+let isQuitting = false;
+
+/** Says goodbye to the phone, and then stops. */
+function quit() {
+  if (isQuitting) return;
+  isQuitting = true;
+  disconnect();
+  setTimeout(() => app.quit(), 400);
+}
 
 // Chromium hides local addresses behind names that only work on the same network, never over
 // Tailscale. And it asks the phone to show each picture at once, instead of holding it back to even
@@ -42,16 +58,20 @@ app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 app.commandLine.appendSwitch("force-fieldtrials", "WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/");
 
 async function start() {
-  const page = readWebPage(join(here, "../../../Web"));
+  const page = readWebPage(webFolder);
+  const settings = settingsStore(join(app.getPath("userData"), "settings.json"));
   const networks = new NetworkAccess({
     interfaces: networkInterfaces,
     adapters: () => adapters.adapters(),
-    store: settingsStore(join(app.getPath("userData"), "settings.json")).allowedNetworks,
+    store: settings.allowedNetworks,
   });
   let shown = { tailscale: null, wifi: null, network: "checking" };
   // The code and the phones can change at any time, so they are added when the window is told.
   const state = () => ({
     ...shown,
+    canStartAtLogin: app.isPackaged,
+    startsAtLogin: app.isPackaged && app.getLoginItemSettings(AT_LOGIN).openAtLogin,
+    keepAwake: settings.keepAwake.read(),
     pairing: { stage: desk.stage, code: desk.code, name: desk.name, ...invitation() },
     // Never the keys.
     phones: phones.phones.map(({ id, name, added, lastUsed }) => ({ id, name, added, lastUsed })),
@@ -61,6 +81,7 @@ async function start() {
       : phones.hasSaveProblem ? "The list of phones could not be saved." : null,
   });
   const tell = () => {
+    tray?.update(state().watching);
     if (window && !window.isDestroyed()) window.webContents.send("state", state());
   };
   /** What to open on the phone, also as a QR code. It holds only the address, never the code. */
@@ -76,6 +97,18 @@ async function start() {
     onChange: () => phones && tell(),
   });
   let blocker = null;
+  let awake = null;
+  const notice = new ConnectNotice();
+  let watcher = null;
+  /** A laptop on its battery may sleep, whatever the setting says. */
+  function stayAwake() {
+    const isWanted = settings.keepAwake.read() && !powerMonitor.isOnBatteryPower();
+    if (isWanted) awake ??= powerSaveBlocker.start("prevent-app-suspension");
+    else if (awake !== null) {
+      powerSaveBlocker.stop(awake);
+      awake = null;
+    }
+  }
   const displays = new DisplayChoice(screen);
   const iconOf = async (path) => (await app.getFileIcon(path)).toPNG();
   const sessions = new Sessions({
@@ -87,7 +120,13 @@ async function start() {
     createMenu: (send) => new MenuReporter({ desktop: windowsDesktop, displays, iconOf, send }),
     keyboard: new KeyboardController(keyboardSystem),
     onChange() {
-      const isWatched = sessions.connectedPhoneId !== null;
+      const id = sessions.connectedPhoneId;
+      const isWatched = id !== null;
+      if (id !== watcher) {
+        if (watcher !== null) notice.left(watcher);
+        if (isWatched && notice.joined(id)) tray?.notify(`${state().watching} is watching your screen.`);
+        watcher = id;
+      }
       if (isWatched) {
         // Nobody is about to enter the code any more. And the screen must stay on to be seen.
         desk.close();
@@ -100,6 +139,8 @@ async function start() {
     },
   });
   for (const change of ["display-added", "display-removed"]) screen.on(change, () => sessions.displaysChanged());
+  for (const change of ["on-ac", "on-battery"]) powerMonitor.on(change, stayAwake);
+  stayAwake();
   powerMonitor.on("suspend", () => sessions.disconnect("asleep"));
   powerMonitor.on("lock-screen", () => sessions.setLocked(true));
   powerMonitor.on("unlock-screen", () => sessions.setLocked(false));
@@ -138,6 +179,17 @@ async function start() {
     await update();
   });
 
+  ipcMain.handle("start-at-login", (event, isOn) => {
+    if (!isOurs(event) || typeof isOn !== "boolean" || !app.isPackaged) return;
+    app.setLoginItemSettings({ ...AT_LOGIN, openAtLogin: isOn });
+    tell();
+  });
+  ipcMain.handle("keep-awake", (event, isOn) => {
+    if (!isOurs(event) || typeof isOn !== "boolean") return;
+    settings.keepAwake.write(isOn);
+    stayAwake();
+    tell();
+  });
   ipcMain.handle("pair-start", (event) => isOurs(event) && desk.open());
   ipcMain.handle("pair-stop", (event) => isOurs(event) && desk.close());
   ipcMain.handle("remove-phone", (event, id) => {
@@ -150,12 +202,25 @@ async function start() {
   adapters = watchAdapters(update);
   // Tailscale coming and going shows up here, without waiting for Windows to report.
   timer = setInterval(update, 2000);
+  tray = createTray({
+    icon: join(webFolder, "icon.png"),
+    open: showWindow,
+    disconnect: () => sessions.disconnect(),
+    quit,
+  });
   await update();
-  openWindow();
+  openWindow({ isShown: !process.argv.includes("--hidden") });
 }
 
-function openWindow() {
+function showWindow() {
+  if (window?.isMinimized()) window.restore();
+  window?.show();
+  window?.focus();
+}
+
+function openWindow({ isShown }) {
   window = new BrowserWindow({
+    show: isShown,
     width: 460,
     height: 760,
     title: "Thumbdesk",
@@ -165,26 +230,29 @@ function openWindow() {
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.loadFile(windowFile);
-  // There is no tray icon yet, so closing the window ends Thumbdesk, after saying goodbye. The
-  // hidden window would keep it running.
-  window.on("closed", () => {
-    disconnect();
-    setTimeout(() => app.quit(), 400);
+  // Closing only hides it. Thumbdesk stays by the clock.
+  window.on("close", (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    window.hide();
   });
+  // Windows is shutting down or signing out, which nothing should hold up.
+  window.on("query-session-end", () => (isQuitting = true));
 }
 
 // Two copies would fight over the port.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", () => {
-    window?.restore();
-    window?.focus();
-  });
+  // Starting it again opens the window. With `--quit` it stops the one that runs.
+  app.on("second-instance", (_, args) => (args.includes("--quit") ? quit() : showWindow()));
+  app.setAppUserModelId("app.thumbdesk.windows");
   app.on("will-quit", () => {
     clearInterval(timer);
     clearInterval(codeTimer);
     adapters?.stop();
     server?.stop();
+    tray?.destroy();
   });
-  app.whenReady().then(start);
+  if (process.argv.includes("--quit")) app.quit();
+  else app.whenReady().then(start);
 }
