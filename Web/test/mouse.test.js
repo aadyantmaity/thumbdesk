@@ -3,6 +3,8 @@ import { mock, test } from "node:test";
 import { gain, Mouse, scrollGain } from "../js/mouse.js";
 import { reveal, toStage } from "../js/view.js";
 
+const slow = scrollGain(0);
+
 /** The display is 400 x 200 points on the phone. */
 function setUp(t) {
   mock.timers.enable({ apis: ["setInterval"] });
@@ -94,7 +96,7 @@ test("the scroll direction can be reversed", (t) => {
   mouse.isScrollReversed = true;
   on.scroll({ x: 4, y: 10, speed: 0 });
   frame();
-  assert.deepEqual(sent, [{ t: "scroll", x: -3, y: -7.5 }, { t: "scroll", x: 3, y: 7.5 }]);
+  assert.deepEqual(sent, [{ t: "scroll", x: -4 * slow, y: -10 * slow }, { t: "scroll", x: 4 * slow, y: 10 * slow }]);
 });
 
 test("scrolling goes to what is under the fingers, and slows down after a throw", (t) => {
@@ -102,7 +104,7 @@ test("scrolling goes to what is under the fingers, and slows down after a throw"
   on.scrollStart({ point });
   on.scroll({ x: 0, y: -10, speed: 0 });
   frame();
-  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: 7.5 }]);
+  assert.deepEqual(sent, [{ t: "to", x: 0.5, y: 0.25 }, { t: "scroll", x: 0, y: 10 * slow }]);
   on.fling({ x: 0, y: -1 });
   for (let i = 0; i < 200; i++) frame();
   const thrown = sent.slice(2);
@@ -121,7 +123,7 @@ test("slow scrolling is exact, fast goes further, and the size of the picture do
   mouse.screen.sizeOfDisplay = { width: 4000, height: 2000 };
   on.scroll({ x: 0, y: -10, speed: 0.05 });
   assert.equal(sent[0].y, 10 * scrollGain(0.05));
-  assert.ok(scrollGain(0.05) < 0.8 && scrollGain(1) === 1.5 && scrollGain(9) === 1.875);
+  assert.ok(slow <= 1 && scrollGain(0.05) < slow * 1.1 && scrollGain(1) === slow * 2 && scrollGain(9) === slow * 2.5);
   frame(), frame();
   on.scroll({ x: 0, y: -9000, speed: 9 });
   assert.equal(sent.at(-1).y, 2000, "never more than the Mac accepts");

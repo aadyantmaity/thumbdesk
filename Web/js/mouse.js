@@ -14,7 +14,7 @@ export function gain(speed) {
 }
 
 /** Makes all scrolling slower or faster. Chosen by feel. */
-const SCROLL_SPEED = 0.75;
+const SCROLL_SPEED = 0.65;
 
 /** How many pixels the Mac scrolls for each point of a finger. It does not depend on the size of the picture,
  * which is about four times smaller than the Mac's screen on an upright iPhone. */
