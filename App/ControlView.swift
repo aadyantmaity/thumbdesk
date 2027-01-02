@@ -18,7 +18,7 @@ struct ControlView: View {
             } else {
                 Text("Let your iPhone control this Mac").font(.headline)
                 Text("macOS calls this permission Accessibility. With it, iPhones you allowed can click, scroll and type on this Mac. Without it, they can only see the screen.")
-                Text("Turn on Thumbdesk in System Settings, under Privacy & Security, then Accessibility.")
+                Text("Turn on Lapkite in System Settings, under Privacy & Security, then Accessibility.")
                 HStack {
                     Button("Not Now", action: close).keyboardShortcut(.cancelAction)
                     Spacer()

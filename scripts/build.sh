@@ -8,10 +8,10 @@ config=${1:-Debug}
 command -v xcodegen >/dev/null || { echo "XcodeGen is missing. Run: brew install xcodegen" >&2; exit 1; }
 scripts/setup-signing.sh
 xcodegen generate --quiet
-xcodebuild -project Thumbdesk.xcodeproj -scheme Thumbdesk -configuration "$config" \
+xcodebuild -project Lapkite.xcodeproj -scheme Lapkite -configuration "$config" \
   -destination "generic/platform=macOS" -derivedDataPath build/DerivedData -quiet build
 
-app="build/DerivedData/Build/Products/$config/Thumbdesk.app"
+app="build/DerivedData/Build/Products/$config/Lapkite.app"
 codesign --verify --strict "$app"
 if codesign -dv "$app" 2>&1 | grep -q "Signature=adhoc"; then
   echo "The app was signed ad hoc, so macOS would forget its permissions." >&2

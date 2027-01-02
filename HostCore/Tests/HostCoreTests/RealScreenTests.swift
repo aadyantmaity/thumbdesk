@@ -5,10 +5,10 @@ import Testing
 
 @testable import HostCore
 
-/// Uses the real screen, so it runs only with THUMBDESK_REAL_SCREEN=1 and Screen Recording access
+/// Uses the real screen, so it runs only with LAPKITE_REAL_SCREEN=1 and Screen Recording access
 /// for the terminal. It compares brightness in memory and saves nothing.
 @MainActor
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["THUMBDESK_REAL_SCREEN"] == "1"))
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["LAPKITE_REAL_SCREEN"] == "1"))
 struct RealScreenTests {
     @Test func aRegionShowsTheRightPartOfTheScreen() async throws {
         try #require(CGPreflightScreenCaptureAccess(), "The terminal has no Screen Recording access")

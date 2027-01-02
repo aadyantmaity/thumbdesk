@@ -2,7 +2,7 @@
 
 ## Couchpad
 
-Thumbdesk's phone controls and Mac input code start from two MIT-licensed projects:
+Lapkite's phone controls and Mac input code start from two MIT-licensed projects:
 
 - [Couchpad for Windows](https://github.com/civercras/pc-remote-app), the original, by Pablo Grasa
 - [Couchpad for Mac](https://github.com/Shivansh-Raj/Couchpad-mac), the Mac version, by Shivansh Raj

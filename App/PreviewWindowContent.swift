@@ -38,7 +38,7 @@ struct PreviewWindowContent: View {
         VStack(spacing: 12) {
             Text(capturer.state.summary).font(.headline)
             Button(
-                capturer.state == .needsRestart ? "Reopen Thumbdesk…" : "Allow Screen Recording…",
+                capturer.state == .needsRestart ? "Reopen Lapkite…" : "Allow Screen Recording…",
                 action: showPermission
             )
         }

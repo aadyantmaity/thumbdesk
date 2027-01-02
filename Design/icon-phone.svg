@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
   <defs>
     <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b78ff"/><stop offset="1" stop-color="#1746d1"/></linearGradient>
-    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd0ae"/><stop offset="1" stop-color="#ffb98c"/></linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" fill="url(#blue)"/>
-  <!-- The desk is the bar of the T, and the thumb is its stem. -->
-  <rect x="228" y="262" width="568" height="136" rx="44" fill="#fff"/>
-  <path d="M376 924 C376 800 388 700 388 562 a124 124 0 0 1 248 0 C636 700 648 800 648 924 Z" fill="url(#skin)"/>
-  <path d="M438 636 V564 a74 74 0 0 1 148 0 V636 a34 34 0 0 1 -34 34 H472 a34 34 0 0 1 -34 -34 Z" fill="#fff1e8"/>
+  <!-- The Mac's pointer flies like a kite, and its tail is the string. -->
+  <g>
+    <path d="M540 520 C600 620 740 640 690 740 C660 800 700 860 760 940" fill="none" stroke="#ffc9a3" stroke-width="28" stroke-linecap="round"/>
+    <path transform="translate(690 740) rotate(15)" d="M0 0 L-46 -28 V28 Z M0 0 L46 -28 V28 Z" fill="#ffc9a3" stroke="#ffc9a3" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M330 230 L716 486 L548 528 L456 680 Z" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"/>
+  </g>
 </svg>

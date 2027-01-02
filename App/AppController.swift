@@ -8,6 +8,7 @@ import SwiftUI
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let capturer: ScreenCapturer
     let host: PhoneHost
+    let updates = UpdateCheck(info: AppInfo(infoDictionary: Bundle.main.infoDictionary ?? [:]))
     private let login = LoginItem()
     private let connectionAlert = ConnectionAlert()
     private let speedTest = SpeedTestOverlay()
@@ -48,6 +49,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !AppPlace.isTemporary(Bundle.main.bundlePath) else { return askToMove() }
+        updates.start()
         capturer.refreshPermission()
         if let web = Bundle.main.url(forResource: "Web", withExtension: nil) {
             Task { await host.start(webDirectory: web) }
@@ -65,8 +67,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func askToMove() {
         NSApplication.shared.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Move Thumbdesk to Applications first"
-        alert.informativeText = "Drag Thumbdesk into your Applications folder, then open it from there."
+        alert.messageText = "Move Lapkite to Applications first"
+        alert.informativeText = "Drag Lapkite into your Applications folder, then open it from there."
         alert.addButton(withTitle: "Quit")
         alert.runModal()
         NSApplication.shared.terminate(nil)
@@ -126,7 +128,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let first = WelcomeStep.first(
                 canSeeScreen: !capturer.state.isMissingAccess, canControl: host.controlPermission.isAllowed)
             welcomeWindow = makeWindow(
-                title: "Welcome to Thumbdesk", style: [.titled, .closable],
+                title: "Welcome to Lapkite", style: [.titled, .closable],
                 content: WelcomeView(
                     capturer: capturer, host: host, login: login, finish: { [welcome] in welcome.finish() },
                     setUpTailscale: { [weak self] in
@@ -164,7 +166,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         welcome.sawGuide()
         if guideWindow == nil {
             guideWindow = makeWindow(
-                title: "How to Use Thumbdesk", style: [.titled, .closable],
+                title: "How to Use Lapkite", style: [.titled, .closable],
                 content: GuideView(close: { [weak self] in self?.guideWindow?.close() }))
         }
         bringToFront(guideWindow)
@@ -186,9 +188,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         login.refresh()
         if settingsWindow == nil {
             settingsWindow = makeWindow(
-                title: "Thumbdesk Settings", style: [.titled, .closable],
+                title: "Lapkite Settings", style: [.titled, .closable],
                 content: SettingsView(
-                    awake: host.keepAwake, login: login, host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
+                    awake: host.keepAwake, login: login, updates: updates, host: host, addPhone: { [weak self] in self?.showConnectWindow() }))
         }
         bringToFront(settingsWindow)
     }

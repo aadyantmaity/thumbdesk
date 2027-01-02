@@ -132,7 +132,7 @@ private final class Socket: Sendable {
     private init(taking number: Int32) {
         self.number = number
         _ = fcntl(number, F_SETFL, O_NONBLOCK)
-        // Programs that Thumbdesk starts must not keep it open.
+        // Programs that Lapkite starts must not keep it open.
         _ = fcntl(number, F_SETFD, FD_CLOEXEC)
         set(SOL_SOCKET, SO_NOSIGPIPE)
     }

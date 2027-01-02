@@ -167,7 +167,7 @@ struct PhoneListTests {
     }
 
     /// Uses its own Keychain item and deletes it again.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["THUMBDESK_REAL_KEYCHAIN"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["LAPKITE_REAL_KEYCHAIN"] == "1"))
     func theRealKeychainWorks() throws {
         let service = "app.thumbdesk.test.\(UUID().uuidString)"
         defer {

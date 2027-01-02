@@ -6,7 +6,7 @@ import SwiftUI
 struct TailscaleView: View {
     let host: PhoneHost
     @Bindable var awake: KeepAwake
-    /// Has not seen how to use Thumbdesk yet.
+    /// Has not seen how to use Lapkite yet.
     let isNew: Bool
     let showGuide: () -> Void
     let close: () -> Void

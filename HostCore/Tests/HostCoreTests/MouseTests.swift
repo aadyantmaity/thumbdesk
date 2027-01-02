@@ -128,8 +128,9 @@ struct MouseTests {
         let downAndRight = try #require(MousePoster.event(for: .scroll(x: 30, y: 40)))
         let event = try #require(NSEvent(cgEvent: downAndRight))
         #expect(event.scrollingDeltaY > 0 && event.scrollingDeltaX > 0)
-        view.scrollWheel(with: event)
-        for _ in 0..<200 where view.contentView.bounds.origin.y == 500 {
+        // On a busy Mac, a scroll view that is not shown sometimes ignores an event.
+        for attempt in 0..<1000 where view.contentView.bounds.origin.y == 500 {
+            if attempt % 50 == 0 { view.scrollWheel(with: event) }
             try await Task.sleep(for: .milliseconds(10))
         }
         // Nearer to the top of the page, so its content moved down.

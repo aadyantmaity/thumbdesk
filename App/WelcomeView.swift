@@ -33,9 +33,9 @@ struct WelcomeView: View {
             case .connect: connectButtons
             }
         }
-        .alert("Thumbdesk could not reopen itself", isPresented: $couldNotReopen) {
+        .alert("Lapkite could not reopen itself", isPresented: $couldNotReopen) {
         } message: {
-            Text("Quit Thumbdesk from the menu bar, then open it again.")
+            Text("Quit Lapkite from the menu bar, then open it again.")
         }
         .onChange(of: step, initial: true) { old, new in
             hasAsked = false
@@ -59,9 +59,9 @@ struct WelcomeView: View {
 
     private var title: String {
         switch step {
-        case .screen: "Let Thumbdesk see your screen"
+        case .screen: "Let Lapkite see your screen"
         case .control: "Let your iPhone control this Mac"
-        case .login: "Open Thumbdesk at login"
+        case .login: "Open Lapkite at login"
         case .connect: "Connect your iPhone"
         }
     }
@@ -77,13 +77,13 @@ struct WelcomeView: View {
         switch capturer.state {
         case .needsPermission:
             Text("Your iPhone shows this Mac’s screen, so macOS asks for your permission first.")
-            Text("In System Settings, under Privacy & Security, turn on Thumbdesk for Screen Recording. If macOS offers to quit and reopen Thumbdesk, accept.")
+            Text("In System Settings, under Privacy & Security, turn on Lapkite for Screen Recording. If macOS offers to quit and reopen Lapkite, accept.")
             if hasAsked {
-                Text("Already turned on? Quit and reopen Thumbdesk.").foregroundStyle(.secondary)
+                Text("Already turned on? Quit and reopen Lapkite.").foregroundStyle(.secondary)
             }
         case .needsRestart:
             DoneLabel(text: "Screen Recording is on")
-            Text("It starts working after Thumbdesk reopens. You continue from here.")
+            Text("It starts working after Lapkite reopens. You continue from here.")
         case .stopped, .starting, .running, .paused, .retrying:
             DoneLabel(text: "Screen Recording is on")
         }
@@ -121,7 +121,7 @@ struct WelcomeView: View {
             Text("iPhones you add can click, scroll and type on this Mac.")
         } else {
             Text("With this permission, iPhones you add can click, scroll and type on this Mac. Without it, they can only see the screen.")
-            Text("In System Settings, under Privacy & Security, turn on Thumbdesk for Accessibility.")
+            Text("In System Settings, under Privacy & Security, turn on Lapkite for Accessibility.")
         }
     }
 
@@ -146,10 +146,10 @@ struct WelcomeView: View {
     // MARK: Login
 
     @ViewBuilder private var atLogin: some View {
-        Text("Your iPhone can only connect while Thumbdesk is open.")
-        Toggle("Open Thumbdesk at login", isOn: $login.isOn)
+        Text("Your iPhone can only connect while Lapkite is open.")
+        Toggle("Open Lapkite at login", isOn: $login.isOn)
         if login.needsApproval {
-            Text("Thumbdesk is turned off under Login Items in System Settings.")
+            Text("Lapkite is turned off under Login Items in System Settings.")
             Button("Open Login Items…", action: login.openSystemSettings)
         } else if login.hasFailed {
             Text("macOS could not save this. Try again.").foregroundStyle(.red)
@@ -161,7 +161,7 @@ struct WelcomeView: View {
     @ViewBuilder private var connect: some View {
         ConnectView(host: host, setUpTailscale: setUpTailscale).frame(maxWidth: .infinity)
         if host.isPhoneConnected {
-            Text("On your iPhone, bookmark the page or add it to your Home Screen. Thumbdesk stays in the menu bar at the top of this Mac’s screen.")
+            Text("On your iPhone, bookmark the page or add it to your Home Screen. Lapkite stays in the menu bar at the top of this Mac’s screen.")
         }
     }
 

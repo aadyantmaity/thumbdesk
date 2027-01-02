@@ -23,6 +23,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Thumbdesk uses your local network so your iPhone can show this Mac's screen.</string>
+	<string>Lapkite uses your local network so your iPhone can show this Mac's screen.</string>
 </dict>
 </plist>

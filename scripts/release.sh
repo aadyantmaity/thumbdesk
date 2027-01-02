@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the file that other people download: build/release/Thumbdesk-<version>.dmg
+# Builds the file that other people download: build/release/Lapkite-<version>.dmg
 # Usage: scripts/release.sh            Checked by Apple, ready to share.
 #        scripts/release.sh --local    Without Apple's check, only to try the installer here.
 #
@@ -11,8 +11,8 @@ source scripts/env.sh
 profile=thumbdesk
 local=${1:-}
 out=build/release
-app="$out/disk/Thumbdesk.app"
-volume=/Volumes/Thumbdesk
+app="$out/disk/Lapkite.app"
+volume=/Volumes/Lapkite
 
 if [[ "$local" != "--local" ]] && ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
   echo "Apple login is missing or does not work. Run: xcrun notarytool store-credentials $profile" >&2
@@ -22,12 +22,12 @@ if [[ "$local" != "--local" && -n "$(git status --porcelain)" ]]; then
   echo "Commit your changes first, so this version can be built again." >&2
   exit 1
 fi
-[[ ! -e "$volume" ]] || { echo "Eject the Thumbdesk disk in Finder first." >&2; exit 1; }
+[[ ! -e "$volume" ]] || { echo "Eject the Lapkite disk in Finder first." >&2; exit 1; }
 
 scripts/build.sh Release
 rm -rf "$out"
 mkdir -p "$out/disk"
-ditto build/DerivedData/Build/Products/Release/Thumbdesk.app "$app"
+ditto build/DerivedData/Build/Products/Release/Lapkite.app "$app"
 identity=$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p')
 [[ -n "$identity" ]] || { echo "Sharing needs a Developer ID Application certificate." >&2; exit 1; }
 if codesign -d --entitlements - "$app" 2>/dev/null | grep -q get-task-allow; then
@@ -35,7 +35,7 @@ if codesign -d --entitlements - "$app" 2>/dev/null | grep -q get-task-allow; the
   exit 1
 fi
 version=$(defaults read "$PWD/$app/Contents/Info" CFBundleShortVersionString)
-dmg="$out/Thumbdesk-$version.dmg"
+dmg="$out/Lapkite-$version.dmg"
 
 # Sends a file to Apple and waits. On a refusal, shows Apple's reasons.
 check() {
@@ -61,11 +61,11 @@ fi
 ln -s /Applications "$out/disk/Applications"
 mkdir "$out/disk/.background"
 cp Design/installer.tiff "$out/disk/.background/"
-hdiutil create -quiet -volname Thumbdesk -srcfolder "$out/disk" -fs HFS+ -format UDRW "$out/draft.dmg"
+hdiutil create -quiet -volname Lapkite -srcfolder "$out/disk" -fs HFS+ -format UDRW "$out/draft.dmg"
 hdiutil attach -quiet -noautoopen "$out/draft.dmg"
 trap 'hdiutil detach -quiet -force "$volume" 2>/dev/null || true' EXIT
 osascript >/dev/null <<'SCRIPT'
-tell application "Finder" to tell disk "Thumbdesk"
+tell application "Finder" to tell disk "Lapkite"
   open
   tell container window
     set current view to icon view
@@ -78,7 +78,7 @@ tell application "Finder" to tell disk "Thumbdesk"
   set icon size of look to 112
   set text size of look to 13
   set background picture of look to file ".background:installer.tiff"
-  set position of item "Thumbdesk.app" to {150, 190}
+  set position of item "Lapkite.app" to {150, 190}
   set position of item "Applications" to {450, 190}
   update without registering applications
   delay 2

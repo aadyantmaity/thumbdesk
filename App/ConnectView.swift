@@ -33,11 +33,11 @@ struct ConnectView: View {
                 Text("Your screen is showing on the iPhone.")
                 Button("Disconnect iPhone") { host.disconnect() }
             } else if host.state == .failed {
-                Text("Thumbdesk could not start sharing").font(.headline)
-                Text("Quit Thumbdesk and open it again.")
+                Text("Lapkite could not start sharing").font(.headline)
+                Text("Quit Lapkite and open it again.")
             } else {
                 if host.phones.needsPhonesAgain, host.phones.phones.isEmpty {
-                    Text("Thumbdesk now connects more safely. Please add your iPhone once more.")
+                    Text("Lapkite now connects more safely. Please add your iPhone once more.")
                 }
                 if usesWiFi {
                     wifi

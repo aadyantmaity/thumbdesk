@@ -4,7 +4,7 @@ public struct AppInfo: Equatable, Sendable {
     public let version: String?
 
     public init(infoDictionary: [String: Any]) {
-        name = infoDictionary["CFBundleName"] as? String ?? "Thumbdesk"
+        name = infoDictionary["CFBundleName"] as? String ?? "Lapkite"
         version = infoDictionary["CFBundleShortVersionString"] as? String
     }
 

@@ -2,7 +2,7 @@ import HostCore
 import SwiftUI
 
 @main
-struct ThumbdeskApp: App {
+struct LapkiteApp: App {
     @NSApplicationDelegateAdaptor private var controller: AppController
     private let info = AppInfo(infoDictionary: Bundle.main.infoDictionary ?? [:])
 
@@ -16,7 +16,7 @@ struct ThumbdeskApp: App {
                     ? "rectangle.and.hand.point.up.left.fill" : "rectangle.and.hand.point.up.left"
             )
             .accessibilityLabel(
-                controller.host.isPhoneConnected ? "Thumbdesk, iPhone connected" : "Thumbdesk")
+                controller.host.isPhoneConnected ? "Lapkite, iPhone connected" : "Lapkite")
         }
     }
 }
@@ -28,6 +28,9 @@ private struct MenuContent: View {
 
     var body: some View {
         Text(title)
+        if let version = controller.updates.newVersion {
+            Button("Get Lapkite \(version)…") { NSWorkspace.shared.open(UpdateCheck.page) }
+        }
         Text(controller.host.connectedPhone.map { "\($0.name) connected" } ?? capturer.state.summary)
         Divider()
         if capturer.state.isMissingAccess {
@@ -47,7 +50,7 @@ private struct MenuContent: View {
         Button("Settings…") { controller.showSettingsWindow() }
             .keyboardShortcut(",")
         Divider()
-        Button("Quit Thumbdesk") { NSApplication.shared.terminate(nil) }
+        Button("Quit Lapkite") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

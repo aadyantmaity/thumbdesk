@@ -151,6 +151,17 @@ struct RequestTests {
         #expect(icon.type == "image/png" && icon.data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
     }
 
+    @Test func thePageIDChangesWithAnyFile() throws {
+        let copy = FileManager.default.temporaryDirectory.appending(path: "page-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        try FileManager.default.copyItem(at: webDirectory, to: copy)
+        let id = try WebPage(directory: webDirectory).id
+        #expect(id.count == 16)
+        #expect(try WebPage(directory: copy).id == id)
+        try Data("// new".utf8).write(to: copy.appending(path: "js/mouse.js"))
+        #expect(try WebPage(directory: copy).id != id)
+    }
+
     @MainActor @Test func theServerFollowsTheAddressesAndKeepsItsPort() async throws {
         let page = try WebPage(directory: webDirectory)
         let make = { RequestHandler(page: page, host: $0, limit: FailureLimit(), api: api) }

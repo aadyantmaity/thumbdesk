@@ -10,31 +10,31 @@ import os
 /// Serves a made-up picture through the real server and WebRTC, so a browser can be checked without
 /// capturing the screen. It runs only when asked:
 ///
-///     THUMBDESK_DEMO=/tmp/link.txt swift test --package-path HostCore --filter BrowserDemo
+///     LAPKITE_DEMO=/tmp/link.txt swift test --package-path HostCore --filter BrowserDemo
 ///
 /// The link is written to that file. The picture moves for 8 seconds of every 16, then stays still.
-/// With THUMBDESK_DEMO_TEXT=1 it is a page of small text that stays still for 4 seconds and then
+/// With LAPKITE_DEMO_TEXT=1 it is a page of small text that stays still for 4 seconds and then
 /// scrolls for 8, over and over, to judge sharpness.
 @MainActor
 struct BrowserDemo {
-    nonisolated static let linkFile = ProcessInfo.processInfo.environment["THUMBDESK_DEMO"]
+    nonisolated static let linkFile = ProcessInfo.processInfo.environment["LAPKITE_DEMO"]
 
     nonisolated static let showsZoom =
-        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"]?.hasPrefix("zoom") == true
+        ProcessInfo.processInfo.environment["LAPKITE_DEMO_TEXT"]?.hasPrefix("zoom") == true
     /// With "zoom-moving" the whole display scrolls.
     nonisolated static let zoomMoves =
-        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "zoom-moving"
+        ProcessInfo.processInfo.environment["LAPKITE_DEMO_TEXT"] == "zoom-moving"
     nonisolated static let textJumps =
-        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] == "jump"
+        ProcessInfo.processInfo.environment["LAPKITE_DEMO_TEXT"] == "jump"
     nonisolated static let showsText =
-        ProcessInfo.processInfo.environment["THUMBDESK_DEMO_TEXT"] != nil
+        ProcessInfo.processInfo.environment["LAPKITE_DEMO_TEXT"] != nil
 
     @Test(.enabled(if: linkFile != nil), .timeLimit(.minutes(5)))
     func serve() async throws {
         let environment = ProcessInfo.processInfo.environment
         let size = PixelSize(width: 1920, height: 1248)
         let displays = FakeDisplays()
-        if environment["THUMBDESK_DEMO_DISPLAYS"] == nil { displays.connected = [1] }
+        if environment["LAPKITE_DEMO_DISPLAYS"] == nil { displays.connected = [1] }
         var sendEvent: ((CaptureMachine.Event) -> Void)?
         let system = CaptureSystem(
             permission: { PermissionSignals(preflight: true, seesOtherWindowTitles: true) },
@@ -96,7 +96,7 @@ struct BrowserDemo {
                     find: KeyLayout.stroke,
                     pause: { try? await Task.sleep(for: .milliseconds(8)) })),
             findField: {
-                environment["THUMBDESK_DEMO_FIELD"] == "0"
+                environment["LAPKITE_DEMO_FIELD"] == "0"
                     ? nil
                     : TextField(
                         number: 1, frame: CGRect(x: 900, y: 600, width: 400, height: 60),
@@ -111,7 +111,7 @@ struct BrowserDemo {
                 return desktop
             }(),
             controlPermission: ControlPermission(check: {
-                environment["THUMBDESK_DEMO_CONTROL"] != "0"
+                environment["LAPKITE_DEMO_CONTROL"] != "0"
             }),
             keepAwake: KeepAwake(system: .pretend, defaults: UserDefaults(suiteName: "demo")!),
             networks: .pretend(interfaces: LocalAddress.interfaces()),
@@ -127,7 +127,7 @@ struct BrowserDemo {
         try "\(try #require(host.address))/ \(code)".write(
             toFile: Self.linkFile!, atomically: true, encoding: .utf8)
 
-        let end = ContinuousClock.now + .seconds(Int(environment["THUMBDESK_DEMO_SECONDS"] ?? "") ?? 60)
+        let end = ContinuousClock.now + .seconds(Int(environment["LAPKITE_DEMO_SECONDS"] ?? "") ?? 60)
         var last = ""
         while ContinuousClock.now < end {
             let status = "phone: \(host.isPhoneConnected), capture: \(capturer.state)"
@@ -215,7 +215,7 @@ private final class Painter: CaptureSession {
     }
 }
 
-/// With THUMBDESK_DEMO_TEXT=zoom: a still display of 2940 x 1912 pixels that follows the phone's zoom.
+/// With LAPKITE_DEMO_TEXT=zoom: a still display of 2940 x 1912 pixels that follows the phone's zoom.
 private let wanted = OSAllocatedUnfairLock(initialState: (quality: CaptureQuality(), changed: true))
 private let regions = RegionTable()
 
@@ -289,7 +289,7 @@ private let textPage: (data: Data, row: Int, height: Int) = {
 
 private func paintText(_ number: Int, _ size: PixelSize) -> CapturedFrame {
     let moved = number / 720 * 480 + max(0, number % 720 - 240)
-    // With THUMBDESK_DEMO_TEXT=jump the whole page changes 10 times a second, like switching windows.
+    // With LAPKITE_DEMO_TEXT=jump the whole page changes 10 times a second, like switching windows.
     let step = BrowserDemo.textJumps ? moved / 6 * 7919 : moved * 12
     let top = step % (textPage.height - size.height)
     return makePicture(size) { base, row in

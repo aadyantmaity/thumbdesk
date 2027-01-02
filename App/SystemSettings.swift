@@ -1,6 +1,6 @@
 import AppKit
 
-/// Opens a page of System Settings where the person turns Thumbdesk on.
+/// Opens a page of System Settings where the person turns Lapkite on.
 @MainActor
 enum SystemSettings {
     enum Page: String {

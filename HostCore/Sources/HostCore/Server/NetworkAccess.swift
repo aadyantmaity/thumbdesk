@@ -67,7 +67,7 @@ struct NetworkSystem {
     /// macOS recognizes a network by its router's hardware address. The name of the Wi-Fi would need
     /// permission for the Mac's location, and anyone can give their Wi-Fi the same name.
     private static func readNetworks() -> [String: String] {
-        guard let store = SCDynamicStoreCreate(nil, "Thumbdesk" as CFString, nil, nil),
+        guard let store = SCDynamicStoreCreate(nil, "Lapkite" as CFString, nil, nil),
             let found = SCDynamicStoreCopyMultiple(store, nil, [NetworkWatch.pattern] as CFArray)
                 as? [String: [String: Any]]
         else { return [:] }
@@ -100,7 +100,7 @@ final class NetworkWatch {
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
             copyDescription: nil)
         store = SCDynamicStoreCreate(
-            nil, "Thumbdesk" as CFString,
+            nil, "Lapkite" as CFString,
             { _, _, info in
                 guard let info else { return }
                 let onChange = Unmanaged<NetworkWatch>.fromOpaque(info).takeUnretainedValue().onChange

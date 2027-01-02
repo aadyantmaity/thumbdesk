@@ -19,16 +19,16 @@ struct PermissionView: View {
         .padding(20)
         .frame(width: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .alert("Thumbdesk could not reopen itself", isPresented: $couldNotReopen) {
+        .alert("Lapkite could not reopen itself", isPresented: $couldNotReopen) {
         } message: {
-            Text("Quit Thumbdesk from the menu bar, then open it again.")
+            Text("Quit Lapkite from the menu bar, then open it again.")
         }
     }
 
     @ViewBuilder private var needsPermission: some View {
         Text("Allow Screen Recording").font(.headline)
-        Text("Thumbdesk needs this permission to show your Mac’s screen. Turn on Thumbdesk in System Settings, under Privacy & Security.")
-        Text("If it is already turned on, quit and reopen Thumbdesk.")
+        Text("Lapkite needs this permission to show your Mac’s screen. Turn on Lapkite in System Settings, under Privacy & Security.")
+        Text("If it is already turned on, quit and reopen Lapkite.")
         HStack {
             Button("Quit and Reopen", action: reopen)
             Spacer()
@@ -39,8 +39,8 @@ struct PermissionView: View {
     }
 
     @ViewBuilder private var needsRestart: some View {
-        Text("Reopen Thumbdesk").font(.headline)
-        Text("Screen Recording is turned on. It starts working after Thumbdesk quits and opens again.")
+        Text("Reopen Lapkite").font(.headline)
+        Text("Screen Recording is turned on. It starts working after Lapkite quits and opens again.")
         HStack {
             Spacer()
             Button("Quit and Reopen", action: reopen)
@@ -50,7 +50,7 @@ struct PermissionView: View {
 
     @ViewBuilder private var allowed: some View {
         Text("Screen Recording is on").font(.headline)
-        Text("Thumbdesk can now show your Mac’s screen.")
+        Text("Lapkite can now show your Mac’s screen.")
         HStack {
             Spacer()
             Button("Show Screen Preview", action: showPreview)

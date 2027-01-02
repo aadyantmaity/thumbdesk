@@ -43,7 +43,7 @@ struct PhoneStore: Sendable {
                 if status == errSecItemNotFound {
                     var new = item()
                     new[kSecValueData] = data
-                    new[kSecAttrLabel] = "Thumbdesk approved phones"
+                    new[kSecAttrLabel] = "Lapkite approved phones"
                     status = SecItemAdd(new as CFDictionary, nil)
                 }
                 guard status == errSecSuccess else { throw Failed(status: status) }
